@@ -209,3 +209,48 @@ body>nav svg{pointer-events:none}
 html,body{max-width:100%;overflow-x:clip}
 .waterStage,.lagoon{overflow:clip}
 body>nav{box-sizing:border-box;bottom:auto;top:calc(100dvh - 76px - env(safe-area-inset-bottom));height:calc(76px + env(safe-area-inset-bottom));padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+
+/* Underwater study */
+#specimenSpace{overflow:clip;filter:none}
+#animal,#alternate{will-change:transform}
+#marks[hidden],#finTip[hidden]{display:none}
+#finTip{position:absolute;width:max-content;max-width:min(245px,90%);padding:11px 15px;background:#fff6dc;color:#082d34;font:650 15px/1.28 system-ui;border-radius:15px;pointer-events:none;box-shadow:0 6px 24px #00232f44;text-align:center}
+#finTip:after{content:'';position:absolute;left:var(--at);bottom:-6px;width:13px;height:13px;background:inherit;transform:translateX(-50%) rotate(45deg)}
+#finTip.under:after{top:-6px}
+#clue .driftBack{margin:auto;background:transparent;padding:0 16px;min-height:40px;color:#ffda97;font-size:14px}
+#marks button:before,#marks button:after{left:50%;top:50%;transform:translate(-50%,-50%)}
+#marks button.chosen:after{border-color:#ffca64}
+#marks button:focus-visible{outline:2px solid white}
+/* Field plates */
+.folio .card .art,.folio .card .art.fresh,.portrait .art{height:clamp(165px,44vw,245px);background:radial-gradient(ellipse,#d8e8df88,transparent 72%);margin:10px auto 0}
+.folio .card .art canvas,.portrait .art canvas{width:98%;height:100%;max-height:none;mix-blend-mode:normal;filter:drop-shadow(0 12px 9px #19353225);transition:transform .35s}
+@media(hover:hover){.folio .card:hover canvas{transform:scale(1.035)}}
+.folio .copy h3,.portrait h2,.rigRow h3{font:750 clamp(24px,4vw,34px)/1.04 system-ui;letter-spacing:-.055em;margin:0}
+.folio .copy .pill{display:none}
+.folio .card .copy{padding-inline:0}
+.folio .card .save{top:6px;right:0}
+.filters.tabs,.inside .fast{display:flex;flex-wrap:nowrap;gap:0;border-bottom:1px solid #153f4233;justify-content:space-between;padding:0;overflow:auto;scrollbar-width:none}
+.filters.tabs button,.inside .fast button{flex:1 0 auto;border:0;border-bottom:3px solid transparent;background:none;border-radius:0;color:#536962;font:600 clamp(13px,3.4vw,16px)/1 system-ui;padding:0 4px;min-height:48px}
+.filters.tabs button.on,.inside .fast button:is(:hover,:focus){border-color:#0d514b;color:#0d514b}
+.inside .fast{background:white;margin-block:14px}
+.rigRow{padding:2px 0 22px;border-bottom:1px solid #153f422b}
+.rigRow h3{margin-top:6px}
+.rigRow p{margin:8px 0 14px}
+.rigRow p:first-of-type{color:#4c6d67;font-size:14px}
+/* Image comparison */
+.lightbox .isolated{position:absolute;inset:8%;width:84%;height:84%;object-fit:contain;display:none}
+body.scanning .catchView .lightbox i{display:none}
+body.scanning .lightbox:has(.isolated) .catchImage{opacity:.16;filter:blur(6px);transition:opacity .7s,filter .7s}
+body.scanning .lightbox .isolated{display:block;animation:liftFish 1s ease-out both,hoverFish 4s ease-in-out 1s infinite alternate}
+body.scanning .lightbox:not(:has(.isolated)) .catchImage{animation:studyFrame 4s ease-in-out infinite alternate}
+@keyframes liftFish{from{opacity:0;transform:scale(.77);filter:contrast(.75)}to{opacity:1;transform:scale(1);filter:contrast(1.08)}}
+@keyframes hoverFish{from{transform:scale(1)}to{transform:scale(1.13)}}
+@keyframes studyFrame{to{transform:scale(1.09);filter:contrast(1.12)}}
+.markList{margin:18px 0}
+.markList button{justify-content:flex-start;text-align:left;display:flex;gap:10px;width:100%;background:none;padding:10px 0;border-bottom:1px solid #27483b28;border-radius:0;font-size:15px}
+.markList b{font:600 13px ui-monospace,monospace;color:#50746c}
+.markPlate{position:relative;margin:18px 0}
+.markPlate .art,.markPlate .art canvas{width:100%;height:auto;max-height:none}
+.markPlate span{position:absolute;width:36px;height:36px;transform:translate(-50%,-50%);border-radius:50%;border:3px solid #ffd266;box-shadow:0 0 0 2px #052934,0 0 0 8px #ffe0a044}
+.scoreNote{font-size:14px}
+@media(prefers-reduced-motion:reduce){body.scanning .lightbox .isolated,body.scanning .lightbox .catchImage{animation:none!important;transition:none!important}}

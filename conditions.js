@@ -52,7 +52,7 @@ const fieldWeather = (() => {
     const current=p[0],rain=p.find(x=>/thunder|lightning/i.test(x.shortForecast))
     const mph=Number.parseInt(current.windSpeed,10)
     const tip=rain?'Thunderstorms in the outlook. Postpone exposed fishing. If you hear thunder, immediately shelter in a building with plumbing or power, or an enclosed metal-roof vehicle with windows up.':mph>=12?'Wind may bow the line. Try a sheltered bank and short, low casts.':'Check the wind at the bank. Start with short casts to see how fast the bait drifts.'
-    return '<div class="eyebrow">NWS · this hour</div><strong>'+safe(current.windDirection)+' '+safe(current.windSpeed)+'</strong> · '+safe(current.shortForecast)+'<div class="'+(rain?'notice':'sub')+'">'+tip+'</div>'
+    return '<div class="eyebrow">NWS · this hour</div><strong>'+(Number.isFinite(current.temperature)?current.temperature+'°'+safe(current.temperatureUnit)+' air · ':'')+safe(current.windDirection)+' '+safe(current.windSpeed)+'</strong> · '+safe(current.shortForecast)+'<div class="'+(rain?'notice':'sub')+'">'+tip+'</div>'
   }
   async function weather(coords,now){
     const url=(await get('https://api.weather.gov/points/'+coords)).properties.forecastHourly
@@ -103,7 +103,7 @@ function conditions(container,spot){
 }
 
 if(typeof document!=='undefined'&&typeof setInterval==='function'){
- const verify=()=>document.getElementById('conditions')?.checkAge?.()
+ const verify=()=>document.querySelectorAll('#conditions,#quickWeather').forEach(c=>c.checkAge?.())
  setInterval(verify,60000)
  document.addEventListener('visibilitychange',verify)
 }

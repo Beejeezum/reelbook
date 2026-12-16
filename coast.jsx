@@ -16,6 +16,80 @@ const source=[
 ]
 const credit=['USGS National Map','<a href="https://maps.eox.at/">EOX</a> · <a href="https://cloudless.eox.at/#license">Modified Copernicus Sentinel 2024</a>','USGS National Map','<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>']
 let lastLayer=0,root
+const modes=[
+ ['Shore','nwr[leisure=fishing];nwr[natural=beach];','Look for a break in the shoreline. Check bank access and swim zones.'],
+ ['Boat','nwr[leisure=slipway];nwr[amenity=boat_ramp];','Launch candidate only. Check vessel limits, fees and ramp hours.'],
+ ['Pier','nwr[man_made=pier];','Look for shaded pilings. Many docks are private. Check posted rules.']
+]
+function zonePin(e,mode,bounds){
+ const t=e.tags||{},p=e.center||e
+ if(!Number.isFinite(p.lat)||!Number.isFinite(p.lon)||!bounds.contains([p.lat,p.lon])||!['node','way','relation'].includes(e.type)||!Number.isInteger(e.id))return
+ if((t.access&&!['yes','public','permissive'].includes(t.access))||t.fishing==='no'||(mode===0&&t.man_made==='pier'))return
+ const label=mode===1?'Launch':mode===2?'Pier':t.natural==='beach'?'Beach':'Fishing area'
+ const body=document.createElement('div')
+ body.className='zoneInfo'
+ const title=document.createElement('strong'),source=document.createElement('a')
+ title.textContent=(t.name||label).slice(0,60)
+ source.href='https://www.openstreetmap.org/'+e.type+'/'+e.id
+ source.target='_blank';source.rel='noreferrer';source.textContent='View mapped feature ↗'
+ body.append(title,'Approx. center · Access unverified',document.createElement('br'),modes[mode][2],source)
+ return L.marker([p.lat,p.lon],{title:label,icon:L.divIcon({className:'zonePin',html:'<b>'+label+'</b>',iconSize:[68,44]})}).bindPopup(body,{maxWidth:210})
+}
+function Zone({map}){
+ const [open,toggle]=useState(false),[status,show]=useState(''),[mode,set]=useState(-1)
+ const pins=useRef(),pending=useRef()
+ useEffect(()=>()=>{
+   pending.current?.abort()
+ },[])
+ function clear(){
+  pending.current?.abort();pending.current=null
+  pins.current?.remove();pins.current=null
+  set(-1);show('')
+ }
+ async function search(k){
+  clear()
+  const m=map.current
+  if(m.getZoom()<13)m.setZoom(14,{animate:false})
+  const bounds=m.getBounds(),box=[bounds.getSouth(),bounds.getWest(),bounds.getNorth(),bounds.getEast()].map(n=>n.toFixed(4)).join(',')
+  const ctrl=pending.current=new AbortController()
+  set(k);show('Searching this area…')
+  const timer=setTimeout(()=>ctrl.abort(),13000)
+  try{
+   const query='[out:json][timeout:10][bbox:'+box+'];('+modes[k][1]+');out tags center 180;'
+   const response=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(query),{signal:ctrl.signal,referrerPolicy:'no-referrer'})
+   if(!response.ok)throw Error()
+   const data=await response.json()
+   if(pending.current!==ctrl)return
+   if(data.remark)throw Error()
+   const found=data.elements.map(e=>zonePin(e,k,bounds)).filter(Boolean)
+   pins.current=L.featureGroup(found,{attribution:credit[3]}).addTo(m)
+   show(found.length?found.length+' leads · Check access':'No mapped leads. Try nearby water.')
+  }catch{if(pending.current===ctrl)show('Search offline. Try again or use park pins.')}
+  finally{clearTimeout(timer)}
+ }
+ return <div className="zone">
+  {!open?<button onClick={()=>toggle(true)}>Search this area</button>:<>
+   <div>{modes.map(([name],k)=><button key={name} aria-pressed={mode===k} onClick={()=>search(k)}>{name}</button>)}<button aria-label="Clear search" onClick={()=>{clear();toggle(false)}}>×</button></div>
+   <small role="status">{status||'Search visible area via OpenStreetMap'}</small>
+  </>}
+ </div>
+}
+function LightWindow({spot}){
+ const [now,update]=useState(Date.now)
+ useEffect(()=>{const id=setInterval(()=>update(Date.now()),60000);return ()=>clearInterval(id)},[])
+ const {solar,hm}=fieldWeather
+ const [rise,set]=solar(spot.lat,spot.lng,now)
+ const start=now>=set?solar(spot.lat,spot.lng,set+43200000)[0]:now<rise+3600000?rise:set-3600000
+ function forecast(){
+  pop('<h2>'+esc(spot.name)+'</h2><div id="quickWeather"></div><p>'+esc(spot.where)+'</p>')
+  const node=document.getElementById('quickWeather')
+  conditions(node,spot)
+  node.querySelector('button').click()
+ }
+ return <button className="windowTime" onClick={forecast}>
+  <span>{now>=set?'Tomorrow · ':''}Low light {hm(start)} – {hm(start+3600000)} ET</span><b>{fieldWeather.station(spot)?'Wind & tide':'Weather'} ↗</b>
+ </button>
+}
 function Chart({ids,initial}){
  const host=useRef(),map=useRef(),markers=useRef({}),[selected,pick]=useState(initial),[layer,skin]=useState(lastLayer),[failed,error]=useState(false),[reload,retry]=useState(0)
  const spot=spots[selected],point=i=>[spots[i].lat,spots[i].lng]
@@ -57,11 +131,12 @@ function Chart({ids,initial}){
  return <MotionConfig reducedMotion="user"><section className="chart">
   <div className="atlasTools"><div id="layers">{skins.map((label,i)=><button key={label} aria-pressed={layer===i} className={layer===i?'on':''} onClick={()=>skin(i)}>{label}</button>)}</div><button className="tools" onClick={()=>spotTools()}>Filters</button></div>
   <div className="seaMap"><div ref={host} className="seaCanvas" aria-label="Fishing access near Boca Raton"/>
-   <button className="fit" aria-label="Show all places" onClick={fit}>⤢</button>
+   <Zone map={map}/><button className="fit" aria-label="Show all places" onClick={fit}>⤢</button>
    {failed&&<div className="fault">Imagery unavailable <button onClick={()=>skin(layer===3?0:3)}>Switch layer</button><button onClick={()=>retry(reload+1)}>Retry</button></div>}
   </div>
   <motion.div className="bank" key={selected} initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{duration:.2}}>
    <button className="bankName" onClick={expandBank}><span><small>№ {String(selected+1).padStart(2,'0')} · {spot.water} · Approx. park pin</small><strong>{spot.name}</strong><em>{spot.target} {gps?' · '+distance(selected).toFixed(1)+' mi':''}</em></span><b>↗</b></button>
+   <LightWindow spot={spot}/>
    <div className="bankBar"><button onClick={()=>focus(selected)}>Zoom in</button><button onClick={()=>spotList()}>All {ids.length}</button><button onClick={()=>tripKit()}>Gear</button><a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(spot.name+' Florida')}>Directions</a></div>
   </motion.div>
  </section></MotionConfig>

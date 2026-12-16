@@ -29,9 +29,9 @@ function recommend(k){
 function tripKit(k=styleChoice){
  styleChoice=k
  let top=recommend(k).slice(0,3)
- pop('<h2>Use what you have</h2><p>Choose your bait. These are shore options with a matching setup or fallback.</p><div class=filters>'+filters(kitNames,k,'tripKit')+'</div>'+top.map(({i},j)=>{
+ pop('<h2>Shore setups</h2><div class="filters tabs">'+filters(kitNames,k,'tripKit')+'</div>'+top.map(({i},j)=>{
   let s=spots[i],alt=k===2&&[0,2,4,8,10].includes(i)||k===1&&[4,8,9,5].includes(i)
-  return '<section class=soft><span class=eyebrow>'+(j?'Alternative '+j:'Try first')+'</span><h3>'+s.name+'</h3><p>'+s.target+' · '+(quiet.includes(i)?'Space to explore':'Check for crowds')+'</p><p>'+(alt?s.fallback:s.rig)+'</p>'+btn('See the plan','openPlan('+i+')',j?'outline':'solid','map')+'</section>'
+  return '<section class=rigRow><span class=eyebrow>'+(j?'Alternative '+j:'Try first')+'</span><h3>'+s.name+'</h3><p>'+s.target+' · '+(quiet.includes(i)?'Space to explore':'Check for crowds')+'</p><p>'+(alt?s.fallback:s.rig)+'</p>'+btn('See the plan','openPlan('+i+')',j?'outline':'solid','map')+'</section>'
  }).join('')+'<details><summary>Why this order?</summary><p>First we match gear. A spot gets equal credit for room to explore and local fishing evidence. With at least three relevant log entries there, we also factor in the share with bites and the balance of empty versus busy reports. Ties use a preset order. Entries can cover the same trip. These are suggestions, not live odds.</p></details>')
 }
 function openPlan(i){modal.close();spotMode=0;active=i;magnify=0;if(i>10)showPiers=true;panTo=null;go(1);expandBank()}

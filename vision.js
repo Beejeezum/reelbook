@@ -39,7 +39,11 @@ function clipRunner(){
    phase='inference';send({ready:true})
    const input=new Raw(d.pixels,d.size,d.size,4)
    const result=await classify(input,d.labels,{hypothesis_template:'a photograph of {}.'})
-   send({result})
+   if(d.detail){
+    send({checking:true})
+    const second=await classify(new Raw(d.detail,d.size,d.size,4),d.labels,{hypothesis_template:'a photograph of {}.'})
+    send({result,second})
+   }else send({result})
   }catch(e){send({error:true,phase})}
  }
 }
@@ -68,7 +72,13 @@ function tracePhoto(canvas){
   for(let x=v.left;x<=v.right;x++)c.lineTo(x,v.top[x])
   for(let x=v.right;x>=v.left;x--)c.lineTo(x,v.bottom[x])
   c.closePath();c.strokeStyle='#072733';c.lineWidth=5;c.stroke();c.strokeStyle='#ffd266';c.lineWidth=2;c.stroke()
-  return {type:"shape",ids:ranked.map(v=>v.id),trace:canvas.toDataURL('image/jpeg',.86)}
+  const cut=document.createElement('canvas'),ctx=cut.getContext('2d')
+  const y=Math.min(...v.top),h=Math.max(...v.bottom)-y+1
+  cut.width=v.right-v.left+1;cut.height=h
+  contrastPixels(raw.data)
+  for(let j=0;j<v.mask.length;j++)if(!v.mask[j])raw.data[j*4+3]=0
+  ctx.putImageData(raw,-v.left,-y)
+  return {cut,type:"shape",ids:ranked.map(v=>v.id),trace:canvas.toDataURL('image/jpeg',.86)}
  }
  return null
 }
@@ -78,7 +88,7 @@ function pickResult(rows){
  let lead=sorted[0]
  if(lead.id>=12)return {type:'other',other:extras[lead.id-12]}
  let ids=sorted.filter(r=>r.id<12&&r.score>=lead.score*.31).slice(0,3).map(r=>r.id)
- return {type:'model',ids}
+ return {type:'model',ids,score:lead.score}
 }
 function showMatch(r){
  const out=$('#answer');if(!out)return
@@ -88,13 +98,21 @@ function showMatch(r){
  }
  if(r.type==='model'){
   const f=fish[r.ids[0]],i=r.ids[0]
-  out.innerHTML='<div class=eyebrow>Possible ID · verify the markings</div><h2>'+f.name+'</h2><p>'+f.marks[0]+' · '+f.marks[1]+'</p>'+
+  out.innerHTML='<div class=eyebrow>Top match · '+Math.round(r.score*100)+'% model score</div><h2>'+f.name+'</h2>'+
+  '<details class=scoreNote><summary>'+(r.agree?'Full photo and cutout agree':'How to read the score')+'</summary>Relative to 25 labels in the full photo. This is not a probability of correct identification. Other species may be missing.</details>'+
+  '<div class=markList><small>Check these marks on your fish</small>'+f.marks.map((m,j)=>'<button onclick="inspectCatch('+i+','+j+')"><b>0'+(j+1)+'</b>'+m+' ↗</button>').join('')+'</div>'+
   (i===0&&snookClosed()?'<p class=notice>Snook season closed here. Release promptly.</p>':i===6?'<p class=notice>Avoid eating barracuda.</p>':'')+
   btn('Compare photo & rules','detail('+i+')','solid wide','guide')+
   (r.ids.length>1?'<div class=others>Also compare '+r.ids.slice(1).map(id=>btn(fish[id].name,'detail('+id+')','link')).join('')+'</div>':'')+
   '<p class=fine>Do not keep or eat a fish based on a suggestion.</p>'
  }else if(r.type==='other')out.innerHTML='<h2>Possibly '+esc(r.other.toLowerCase())+'</h2><p>Outside the 12 detailed profiles. I can’t verify this fish or its rules.</p>'+link('https://myfwc.com/wildlifehabitats/profiles/','Check FWC profiles')
  else out.innerHTML='<h2>'+(r.type==='unknown'?'No reliable match':'No clear outline')+'</h2><p>'+(r.type==='unknown'?'The image model couldn’t narrow this down.':'The fish blends into its surroundings.')+' Crop close to the fish, keeping the head and tail in view. You can use this same photo.</p>'
+}
+function inspectCatch(i,j){
+ const f=fish[i]
+ pop('<div class=eyebrow>Guide illustration · '+f.name+'</div><h2>'+f.marks[j]+'</h2><div class=markPlate>'+art(i)+'<span></span></div><small>Approximate feature location. Check against your original below.</small><img class=photo src="'+shot+'" alt="Original photo">'+btn('Compare all marks','detail('+i+')','solid wide'))
+ const [x,y]=guidesAt[i][j],dot=$('.markPlate span'),[, ,w,h]=rects[i]
+ dot.style.left=x*100+'%';dot.style.top=(.5+y*w/h)*100+'%'
 }
 function localReadout(canvas){
  const g=canvas.getContext('2d'),frame=g.getImageData(0,0,canvas.width,canvas.height)
@@ -145,8 +163,17 @@ function visionUI(force=false){
    g.fillStyle='#7e837d';g.fillRect(0,0,size,size);g.drawImage(canvas,(size-w)/2,(size-h)/2,w,h)
    const pixels=g.getImageData(0,0,size,size).data
    try{localGuess=tracePhoto(canvas)}catch{localGuess=null}
-   if(localGuess)$('#answer').innerHTML='<p>Outline detected. Waiting for the image model to check species.</p><details><summary>Inspect outline</summary><img class=photo src="'+localGuess.trace+'" alt="Detected edge in gold"></details>'
-   else $('#answer').innerHTML='<p>Checked '+canvas.width+' × '+canvas.height+' pixels. No clean silhouette. Try a tighter crop with space around the fins.</p>'+btn('Frame the fish','cropPhoto()','outline')
+   let detail
+   const box=$('.catchView .lightbox')
+   box.querySelector('.isolated')?.remove()
+   if(localGuess){
+    const cut=localGuess.cut,k=.94*size/Math.max(cut.width,cut.height)
+    g.fillStyle='#7e837d';g.fillRect(0,0,size,size);g.drawImage(cut,(size-cut.width*k)/2,(size-cut.height*k)/2,cut.width*k,cut.height*k)
+    detail=g.getImageData(0,0,size,size).data
+    cut.className='isolated';box.append(cut)
+    $('#pixelRead details').insertAdjacentHTML('beforeend','<img class=photo alt="Enhanced cutout" src="'+cut.toDataURL()+'">')
+   }
+   $('#answer').innerHTML=detail?'<p class=fine>Outline found · Contrast enhanced</p>':'<p class=fine>Using the full frame. No clear outline.</p>'
    if(navigator.onLine===false)return fail('You are offline.')
    if(!force&&navigator.connection?.saveData){showMatch(localGuess||{type:'missing'});update('Data Saver is on. '+btn('Load image model · 154 MB','visionUI(true)','link'));return}
    if(!worker){
@@ -156,17 +183,26 @@ function visionUI(force=false){
    modelRunning=true
    let progress=-1
    function loading(s){document.body.classList?.add('scanning');update('<span>'+s+'</span>'+btn('Stop','cancelID()','link'))}
-   loading('Loading image model…')
+   loading('Loading fish ID…')
    worker.onerror=fail
    worker.onmessage=({data:m})=>{
     if(id!==jobNumber||m.id!==id)return
     if(m.error)return fail(m.phase==='library'?'Could not load the image reader.':m.phase==='weights'?'The model download or startup failed.':'The model could not process this photo.')
-    if(m.ready){clearTimeout(expiry);expiry=setTimeout(()=>fail('Comparison timed out.'),90000);return loading('Comparing fish in your photo…')}
-    if(m.result){const r=pickResult(m.result);finish(r);return}
-    if(Number.isFinite(m.progress)&&m.progress!==progress){clearTimeout(expiry);expiry=setTimeout(()=>fail('Download stalled.'),120000);progress=m.progress;loading('Loading image model · '+progress+'%')}
+    if(m.ready){clearTimeout(expiry);expiry=setTimeout(()=>fail('Comparison timed out.'),90000);return loading('Comparing the full photo…')}
+    if(m.checking)return loading('Checking the cutout…')
+    if(m.result){
+     const r=pickResult(m.result)
+     if(m.second&&r.type==='model'){
+      const check=pickResult(m.second)
+      if(check.type==='model'&&check.ids[0]===r.ids[0])r.agree=true
+      else if(check.type==='model'||check.type==='other')return finish({type:'unknown'})
+     }
+     finish(r);return
+    }
+    if(Number.isFinite(m.progress)&&m.progress!==progress){clearTimeout(expiry);expiry=setTimeout(()=>fail('Download stalled.'),120000);progress=m.progress;loading('Loading fish ID · '+progress+'%')}
    }
    expiry=setTimeout(()=>fail('Model download timed out.'),120000)
-   worker.postMessage({id,labels,pixels,size},[pixels.buffer])
+   worker.postMessage({id,labels,pixels,size,detail},[pixels.buffer])
   }catch{fail()}
  })
 }

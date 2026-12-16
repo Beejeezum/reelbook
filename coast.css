@@ -40,3 +40,18 @@ body.scanning #scanState:before{content:"";position:absolute;left:16px;top:23px;
 #answer details img{height:auto;max-height:42svh;object-fit:contain;background:#001c29;margin-top:9px}
 #answer summary{min-height:44px}
 @media(prefers-reduced-motion:reduce){.scanning .lightbox i{top:50%}}
+.zone{position:absolute;top:10px;left:10px;z-index:490;max-width:calc(100% - 74px);border-radius:16px;overflow:hidden;background:#fffdf4;color:#07353d;box-shadow:0 4px 18px #001c295c}
+.zone>div{display:flex}
+.zone button{background:none;font:650 14px system-ui;min-height:44px;padding:0 13px;flex:1;color:inherit}
+.zone button[aria-pressed=true]{background:#063843;color:#fff}
+.zone small{display:block;font:12px/1.35 system-ui;padding:2px 12px 10px}
+.zonePin{display:grid!important;place-items:center}
+.zonePin b{padding:6px 9px;color:#07353d;background:#9df4dc;border-radius:12px;box-shadow:0 3px 10px #001c2977;white-space:nowrap;position:relative;bottom:17px}
+.zonePin b:after{content:'';position:absolute;bottom:-5px;left:calc(50% - 5px);border-top:6px solid #9df4dc;border-inline:5px solid transparent}
+.zoneInfo{font:14px/1.4 system-ui}
+.zoneInfo strong,.zoneInfo a{display:block;padding:6px 0}
+.windowTime{display:flex;width:100%;align-items:center;justify-content:space-between;border-block:1px solid #164e5026;border-radius:0;color:#12474d;padding:5px 0;min-height:44px;background:transparent;font:13px system-ui;text-align:left;margin-top:8px}
+.windowTime b{white-space:nowrap}
+.bankBar>*{flex:1}
+@media(max-width:420px){.bankBar button,.bankBar a{padding:0 4px;font-size:13px}.zone button{padding-inline:8px}.windowTime{font-size:12px}}
+@media(max-height:740px){.bankName strong{font-size:22px}.bank{padding-block:6px}.windowTime,.bankBar{margin-top:4px}}
