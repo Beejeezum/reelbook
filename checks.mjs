@@ -30,3 +30,11 @@ test('an outline alone cannot display a species or trigger harvest advice',()=>{
  assert.doesNotMatch(out.innerHTML,/Barracuda|season|eating/)
  assert.equal(context.pickResult([{label:'common snook fish',score:.01}]).type,'unknown')
 })
+test('conflicting views show both candidates without harvest advice',()=>{
+ const out={innerHTML:''}
+ const context=vm.createContext({location:{protocol:'file:'},$:()=>out,btn:()=>'',esc:x=>x,fish:[{name:'Common Snook'},{name:'Snapper'}]})
+ vm.runInContext(readFileSync('vision.js','utf8'),context)
+ context.showMatch({type:'split',first:{ids:[0]},second:{ids:[1]}})
+ assert.match(out.innerHTML,/Views disagree.*Common Snook.*Snapper/)
+ assert.doesNotMatch(out.innerHTML,/season|eating|rules/i)
+})

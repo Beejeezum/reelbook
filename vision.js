@@ -76,7 +76,10 @@ function tracePhoto(canvas){
   const y=Math.min(...v.top),h=Math.max(...v.bottom)-y+1
   cut.width=v.right-v.left+1;cut.height=h
   contrastPixels(raw.data)
-  for(let j=0;j<v.mask.length;j++)if(!v.mask[j])raw.data[j*4+3]=0
+  for(let x=v.left;x<=v.right;x++)for(let row=0;row<raw.height;row++){
+   const j=row*raw.width+x
+   if(!v.mask[j]&&(row<v.top[x]||row>v.bottom[x]))raw.data[j*4+3]=0
+  }
   ctx.putImageData(raw,-v.left,-y)
   return {cut,type:"shape",ids:ranked.map(v=>v.id),trace:canvas.toDataURL('image/jpeg',.86)}
  }
@@ -92,6 +95,11 @@ function pickResult(rows){
 }
 function showMatch(r){
  const out=$('#answer');if(!out)return
+ if(r.type==='split'){
+  const row=(label,read)=>'<div class=splitRead><small>'+label+'</small><h3>'+esc(read.other||fish[read.ids[0]].name)+'</h3>'+(read.ids?btn('Check marks','inspectCatch('+read.ids[0]+',0)','link'):'')+'</div>'
+  out.innerHTML='<h2>Views disagree</h2><p>Uncertain ID. Compare the markings or try a closer photo.</p>'+row('Full photo',r.first)+row('Cutout',r.second)
+  return
+ }
  if(r.type==='shape'){
   out.innerHTML='<h2>Outline only</h2><p>A silhouette cannot confirm a species. Compare the markings or retry with a clearer side view.</p>'+btn('Compare markings','manualID()','solid wide')+'<details><summary>Inspect outline</summary><img class=photo src="'+r.trace+'" alt="Detected edge in gold"></details>'
   return
@@ -167,8 +175,10 @@ function visionUI(force=false){
    const box=$('.catchView .lightbox')
    box.querySelector('.isolated')?.remove()
    if(localGuess){
-    const cut=localGuess.cut,k=.94*size/Math.max(cut.width,cut.height)
-    g.fillStyle='#7e837d';g.fillRect(0,0,size,size);g.drawImage(cut,(size-cut.width*k)/2,(size-cut.height*k)/2,cut.width*k,cut.height*k)
+    const cut=localGuess.cut,k=size/Math.max(cut.width,cut.height)
+    g.fillStyle='#7e837d';g.fillRect(0,0,size,size)
+    g.fillStyle='#f6f6f3';g.fillRect((size-cut.width*k)/2,(size-cut.height*k)/2,cut.width*k,cut.height*k)
+    g.drawImage(cut,(size-cut.width*k)/2,(size-cut.height*k)/2,cut.width*k,cut.height*k)
     detail=g.getImageData(0,0,size,size).data
     cut.className='isolated';box.append(cut)
     $('#pixelRead details').insertAdjacentHTML('beforeend','<img class=photo alt="Enhanced cutout" src="'+cut.toDataURL()+'">')
@@ -195,7 +205,7 @@ function visionUI(force=false){
      if(m.second&&r.type==='model'){
       const check=pickResult(m.second)
       if(check.type==='model'&&check.ids[0]===r.ids[0])r.agree=true
-      else if(check.type==='model'||check.type==='other')return finish({type:'unknown'})
+      else if(check.type==='model'||check.type==='other')return finish({type:'split',first:r,second:check})
      }
      finish(r);return
     }

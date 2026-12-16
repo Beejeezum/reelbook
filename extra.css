@@ -254,3 +254,7 @@ body.scanning .lightbox:not(:has(.isolated)) .catchImage{animation:studyFrame 4s
 .markPlate span{position:absolute;width:36px;height:36px;transform:translate(-50%,-50%);border-radius:50%;border:3px solid #ffd266;box-shadow:0 0 0 2px #052934,0 0 0 8px #ffe0a044}
 .scoreNote{font-size:14px}
 @media(prefers-reduced-motion:reduce){body.scanning .lightbox .isolated,body.scanning .lightbox .catchImage{animation:none!important;transition:none!important}}
+.splitRead{display:grid;grid-template-columns:1fr auto;align-items:center;padding:12px 0;border-top:1px solid #17393628}
+.splitRead small{grid-column:1/-1}
+.splitRead h3{margin:0}
+.folio .card .art canvas,.portrait .art canvas{mix-blend-mode:multiply}

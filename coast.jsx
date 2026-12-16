@@ -35,7 +35,7 @@ function zonePin(e,mode,bounds){
  body.append(title,'Approx. center · Access unverified',document.createElement('br'),modes[mode][2],source)
  return L.marker([p.lat,p.lon],{title:label,icon:L.divIcon({className:'zonePin',html:'<b>'+label+'</b>',iconSize:[68,44]})}).bindPopup(body,{maxWidth:210})
 }
-function Zone({map}){
+function Zone({map,spot}){
  const [open,toggle]=useState(false),[status,show]=useState(''),[mode,set]=useState(-1)
  const pins=useRef(),pending=useRef()
  useEffect(()=>()=>{
@@ -49,22 +49,38 @@ function Zone({map}){
  async function search(k){
   clear()
   const m=map.current
-  if(m.getZoom()<13)m.setZoom(14,{animate:false})
+  if(m.getZoom()<12)m.setView([spot.lat,spot.lng],13,{animate:false})
   const bounds=m.getBounds(),box=[bounds.getSouth(),bounds.getWest(),bounds.getNorth(),bounds.getEast()].map(n=>n.toFixed(4)).join(',')
   const ctrl=pending.current=new AbortController()
   set(k);show('Searching this area…')
-  const timer=setTimeout(()=>ctrl.abort(),13000)
-  try{
-   const query='[out:json][timeout:10][bbox:'+box+'];('+modes[k][1]+');out tags center 180;'
-   const response=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(query),{signal:ctrl.signal,referrerPolicy:'no-referrer'})
-   if(!response.ok)throw Error()
-   const data=await response.json()
+  const local=spots.filter(s=>bounds.contains([s.lat,s.lng])&&(k===1?/ramp|launch/i.test(s.access):k===2?/pier/i.test(s.access):!/^Ocean pier|^Intracoastal pier/i.test(s.access)))
+  function fallback(reason){
    if(pending.current!==ctrl)return
-   if(data.remark)throw Error()
+   if(!local.length){show(reason+' · No guide sites here');return}
+   const near=local.sort((a,b)=>m.distance([a.lat,a.lng],m.getCenter())-m.distance([b.lat,b.lng],m.getCenter()))[0]
+   show(reason+' · Guide #'+(spots.indexOf(near)+1)+' '+near.name)
+   pins.current=L.featureGroup(local.map(s=>L.circleMarker([s.lat,s.lng],{radius:22,color:'#ffd273',weight:3,interactive:false}))).addTo(m)
+  }
+  const timer=setTimeout(()=>ctrl.abort(),15000)
+  try{
+   const query='[out:json][timeout:8];('+modes[k][1].replaceAll(';','('+box+');')+');out center 100;'
+   let data
+   for(const server of ['overpass-api.de','overpass.kumi.systems']){
+    if(ctrl.signal.aborted)break
+    try{
+     const response=await fetch('https://'+server+'/api/interpreter?data='+encodeURIComponent(query),{signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(7000)]),referrerPolicy:'no-referrer'})
+     if(!response.ok)continue
+     const result=await response.json()
+     if(!result.remark&&Array.isArray(result.elements)){data=result;break}
+    }catch{}
+   }
+   if(pending.current!==ctrl)return
+   if(!data)throw Error()
    const found=data.elements.map(e=>zonePin(e,k,bounds)).filter(Boolean)
+   if(!found.length)return fallback("No OSM leads")
    pins.current=L.featureGroup(found,{attribution:credit[3]}).addTo(m)
    show(found.length?found.length+' leads · Check access':'No mapped leads. Try nearby water.')
-  }catch{if(pending.current===ctrl)show('Search offline. Try again or use park pins.')}
+  }catch{fallback('OSM unavailable')}
   finally{clearTimeout(timer)}
  }
  return <div className="zone">
@@ -131,7 +147,7 @@ function Chart({ids,initial}){
  return <MotionConfig reducedMotion="user"><section className="chart">
   <div className="atlasTools"><div id="layers">{skins.map((label,i)=><button key={label} aria-pressed={layer===i} className={layer===i?'on':''} onClick={()=>skin(i)}>{label}</button>)}</div><button className="tools" onClick={()=>spotTools()}>Filters</button></div>
   <div className="seaMap"><div ref={host} className="seaCanvas" aria-label="Fishing access near Boca Raton"/>
-   <Zone map={map}/><button className="fit" aria-label="Show all places" onClick={fit}>⤢</button>
+   <Zone spot={spot} map={map}/><button className="fit" aria-label="Show all places" onClick={fit}>⤢</button>
    {failed&&<div className="fault">Imagery unavailable <button onClick={()=>skin(layer===3?0:3)}>Switch layer</button><button onClick={()=>retry(reload+1)}>Retry</button></div>}
   </div>
   <motion.div className="bank" key={selected} initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{duration:.2}}>
