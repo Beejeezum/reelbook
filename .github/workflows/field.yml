@@ -41,8 +41,14 @@ jobs:
             await p.getByRole('button',{name:'Spots',exact:true}).click().catch(async e=>{console.log('GEOMETRY',JSON.stringify(await geometry()));throw e})
             await p.locator('.leaflet-container').waitFor()
             await p.locator('.leaflet-marker-icon').first().waitFor()
+            async function loaded(provider){
+              await p.waitForFunction(host=>Array.from(document.querySelectorAll('.leaflet-tile')).some(image=>image.src.includes(host)&&image.complete&&image.naturalWidth>=256&&image.getBoundingClientRect().width>0),provider,{timeout:22000})
+              console.log('TILES visible',provider)
+            }
+            await loaded('basemap.nationalmap.gov')
             await p.getByText('Satellite',{exact:true}).click()
             await p.locator('.leaflet-tile[src*="eox.at"]').first().waitFor({state:'attached'})
+            await loaded('eox.at')
             await p.getByText('Zoom in',{exact:true}).last().click()
             await p.locator('.bankName').click()
             await p.locator('.backMap').click()
@@ -55,6 +61,8 @@ jobs:
             console.log('Scan state',await p.locator('#scanState').innerText())
             await p.waitForFunction(()=>!document.body.classList.contains('scanning'),null,{timeout:135000})
             console.log('PHOTO RESULT',await p.locator('#scanState').innerText(),await p.locator('#answer').innerText())
+            assert.match(await p.locator('#answer').innerText(),/common snook/i)
+            assert.doesNotMatch(await p.locator('#scanState').innerText(),/unavailable/i)
             assert.deepEqual(errors,[])
           }finally{await browser.close()}
           JS
