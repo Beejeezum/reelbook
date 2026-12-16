@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import {openBrowser} from './local-browser.mjs'
-for(const width of [360,1000]){
- const b=await openBrowser({width,height:800,reduced:true,rootDir:'dist'});
+for(const {width,height} of [{width:360,height:640},{width:393,height:852},{width:1000,height:900}]){
+ const b=await openBrowser({width,height,reduced:true,rootDir:'dist'});
  try{
   await b.evaluate('go(1)');await b.until("!!document.querySelector('.bankBar button')");
-  const mapHit=await b.evaluate("(()=>{const button=document.querySelector('.bankBar button'),r=button.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,hit:button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}})()");
+  if(width<720)await b.until("document.querySelector('.bankBar button').getBoundingClientRect().bottom<=document.querySelector('nav').getBoundingClientRect().top+1");
+  const mapHit=await b.evaluate("(()=>{const button=document.querySelector('.bankBar button'),r=button.getBoundingClientRect();return {bottom:r.bottom,nav:document.querySelector('nav').getBoundingClientRect().top,x:r.x+r.width/2,y:r.y+r.height/2,hit:button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}})()");
+  if(width<720)assert.ok(mapHit.bottom<=mapHit.nav+1,'Entire map zoom control must clear navigation');
   assert.equal(mapHit.hit,true,'Map zoom control must be above navigation and receive pointer input');
   await b.send('Input.dispatchMouseEvent',{type:'mousePressed',x:mapHit.x,y:mapHit.y,button:'left',clickCount:1});
   await b.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:mapHit.x,y:mapHit.y,button:'left',clickCount:1});

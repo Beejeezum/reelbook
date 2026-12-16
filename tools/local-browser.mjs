@@ -9,12 +9,13 @@ export async function openBrowser({width=393,height=852,dpr=2,reduced=false,root
  const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'}
  const server=createServer(async(req,res)=>{try{const path=resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://local').pathname.replace(/\/$/,'/index.html')));if(!path.startsWith(root+sep))throw Error();res.setHeader('Content-Type',mime[extname(path)]||'application/octet-stream');res.end(await readFile(path))}catch{res.writeHead(404);res.end()}})
  await new Promise(r=>server.listen(0,'127.0.0.1',r))
- const chrome=spawn(process.env.REELBOOK_CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless','--no-first-run','--no-default-browser-check','--disable-background-networking','--use-angle=swiftshader','--enable-unsafe-swiftshader','--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank'],{stdio:'ignore'})
+ const chrome=spawn(process.env.REELBOOK_CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless',...(process.env.CI&&process.platform==='linux'?['--no-sandbox','--disable-dev-shm-usage']:[]),'--no-first-run','--no-default-browser-check','--disable-background-networking','--use-angle=swiftshader','--enable-unsafe-swiftshader','--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe']})
+ let chromeError='';chrome.stderr.on('data',chunk=>{chromeError=(chromeError+chunk).slice(-3000)});
  let socket
  try{
   let port
-  for(let i=0;i<100;i++){try{port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);break}catch{await new Promise(r=>setTimeout(r,100))}}
-  if(!port)throw Error('Existing Chrome did not start')
+  for(let i=0;i<250;i++){try{port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);break}catch{await new Promise(r=>setTimeout(r,100))}}
+  if(!port)throw Error('Existing Chrome did not start: '+chromeError)
   const target=await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`,{method:'PUT'})).json()
   socket=new WebSocket(target.webSocketDebuggerUrl)
   await new Promise((r,j)=>{socket.onopen=r;socket.onerror=j})
