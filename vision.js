@@ -19,8 +19,23 @@ function unlockRead(){
  askOpenAI()
 }
 const remoteEnabled=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&document.querySelector('meta[name="local-vision"]')?.content==='enabled'
-const labels=['common snook fish','mangrove gray snapper fish','sheepshead fish with vertical black stripes','crevalle jack fish','Florida pompano fish','red drum redfish','great barracuda fish','spotted seatrout fish','largemouth bass fish','butterfly peacock bass fish','bluegill sunfish','Mayan cichlid fish','saltwater catfish with whiskers','pufferfish','shark','tarpon','striped mullet','tilapia','black drum fish','permit fish','ladyfish','lizardfish','a person without a fish','a landscape without a fish','an unrelated object']
-const extras=['Catfish','Pufferfish','Shark','Tarpon','Striped mullet','Tilapia','Black drum','Permit','Ladyfish','Lizardfish']
+// Keep illustrated-profile indexes stable; broader suggestions never inherit their rules.
+const extraCandidates=[
+ ['saltwater catfish with whiskers','Catfish'],['pufferfish','Pufferfish'],['shark','Shark'],['tarpon','Tarpon'],['striped mullet','Striped mullet'],['tilapia','Tilapia'],['black drum fish','Black drum'],['permit fish','Permit'],['ladyfish','Ladyfish'],['lizardfish','Lizardfish'],
+ ['lionfish with striped fan shaped fins','Lionfish'],['scorpionfish','Scorpionfish'],['stingray','Rays'],['clown knifefish','Clown Knifefish'],['snakehead fish','Snakehead'],['oscar cichlid fish','Oscar'],['Florida gar fish','Florida Gar'],['bowfin fish','Bowfin'],['yellowtail snapper fish','Yellowtail Snapper'],['hogfish','Hogfish'],['grouper fish','Grouper'],['Spanish mackerel fish','Spanish Mackerel'],['dolphinfish mahi mahi fish','Dolphinfish'],
+ ['a manatee','Manatee'],['a bottlenose dolphin','Bottlenose dolphin'],['a sea turtle','Sea turtle'],['a jellyfish','Jellyfish'],['a Portuguese man of war floating animal','Portuguese man-of-war'],['a crab','Crabs'],['a shrimp','Shrimp'],['a spiny lobster','Spiny lobster'],['a marine conch snail','Conchs'],['an octopus','Octopus'],['a reef squid','Squid'],['an American crocodile','American crocodile']
+];
+const originalFishLabels=['common snook fish','mangrove gray snapper fish','sheepshead fish with vertical black stripes','crevalle jack fish','Florida pompano fish','red drum redfish','great barracuda fish','spotted seatrout fish','largemouth bass fish','butterfly peacock bass fish','bluegill sunfish','Mayan cichlid fish','saltwater catfish with whiskers','pufferfish','shark','tarpon','striped mullet','tilapia','black drum fish','permit fish','ladyfish','lizardfish','a person without a fish','a landscape without a fish','an unrelated object'];
+let waterlifeVision=false,labels=originalFishLabels,extras=extraCandidates.slice(0,10).map(c=>c[1]);
+function selectVisionCatalog(broad){
+ waterlifeVision=!!broad;
+ labels=waterlifeVision?[...originalFishLabels.slice(0,12),...extraCandidates.map(c=>c[0]),...originalFishLabels.slice(-3)]:originalFishLabels;
+ extras=(waterlifeVision?extraCandidates:extraCandidates.slice(0,10)).map(c=>c[1]);
+}
+function setVisionMode(broad){
+ selectVisionCatalog(broad);cacheResult=null;deepResult=null;stopVision();identify();
+}
+function visionModeButtons(){return '<div class="filters photoCatalog">'+btn('Fish photo','setVisionMode(false)',waterlifeVision?'outline':'on')+btn('Other waterlife · experimental','setVisionMode(true)',waterlifeVision?'on':'outline')+'</div>'+(waterlifeVision?'<p class=fine>Experimental comparison with a limited label set. Accuracy is unvalidated; use the checklist and official references to compare features.</p>':'');}
 function clipRunner(){
  let model,Raw
  self.onmessage=async({data:d})=>{
@@ -87,7 +102,7 @@ function tracePhoto(canvas){
 }
 function pickResult(rows){
  const sorted=rows.map(r=>({id:labels.indexOf(r.label),score:r.score})).filter(r=>r.id>=0&&Number.isFinite(r.score)).sort((a,b)=>b.score-a.score)
- if(!sorted.length||sorted[0].id>=22||sorted[0].score<.14)return {type:'unknown'}
+ if(!sorted.length||sorted[0].id>=12+extras.length||sorted[0].score<.14)return {type:'unknown'}
  let lead=sorted[0]
  if(lead.id>=12)return {type:'other',other:extras[lead.id-12]}
  let ids=sorted.filter(r=>r.id<12&&r.score>=lead.score*.31).slice(0,3).map(r=>r.id)
@@ -107,12 +122,12 @@ function showMatch(r){
  if(r.type==='model'){
   const f=fish[r.ids[0]],i=r.ids[0]
   out.innerHTML='<div class=eyebrow>Top match · '+Math.round(r.score*100)+'% model score</div><h2>'+f.name+'</h2>'+
-  catchFacts(i)+'<details class=scoreNote><summary>'+(r.agree?'Full photo and cutout agree':'How to read the score')+'</summary>Relative to 25 labels in the full photo. This is not a probability of correct identification. Other species may be missing.</details>'+
+  catchFacts(i)+'<details class=scoreNote><summary>'+(r.agree?'Full photo and cutout agree':'How to read the score')+'</summary>Relative to '+labels.length+' candidate labels in the full photo. This is not a probability of correct identification. Other species may be missing.</details>'+
   '<div class=markList><small>Check these marks on your fish</small>'+f.marks.map((m,j)=>'<button onclick="inspectCatch('+i+','+j+')"><b>0'+(j+1)+'</b>'+m+' ↗</button>').join('')+'</div>'+
   btn('Compare photo & rules','detail('+i+')','solid wide','guide')+
   (r.ids.length>1?'<div class=others>Also compare '+r.ids.slice(1).map(id=>btn(fish[id].name,'detail('+id+')','link')).join('')+'</div>':'')+
   '<p class=fine>Do not keep or eat a fish based on a suggestion.</p>'
- }else if(r.type==='other')out.innerHTML='<h2>Possibly '+esc(r.other.toLowerCase())+'</h2><p>Outside the 12 detailed profiles. I can’t verify this fish or its rules.</p>'+link('https://myfwc.com/wildlifehabitats/profiles/','Check FWC profiles')
+ }else if(r.type==='other')out.innerHTML='<h2>Possibly '+esc(r.other.toLowerCase())+'</h2><p>A suggestion from a limited set of candidate labels. Photo accuracy has not been validated for these additional animals. Compare visible features with official references. No species, handling, collection or consumption decision is verified.</p>'+btn('Compare in waterlife',"waterlifeQuery="+esc(JSON.stringify(r.other))+";openWaterlife()",'solid')
  else out.innerHTML='<h2>'+(r.type==='unknown'?'No reliable match':'No clear outline')+'</h2><p>'+(r.type==='unknown'?'The image model couldn’t narrow this down.':'The fish blends into its surroundings.')+' Crop close to the fish, keeping the head and tail in view. You can use this same photo.</p>'
 }
 function inspectCatch(i,j){
@@ -201,9 +216,9 @@ function visionUI(force=false){
     if(m.checking)return loading('Checking the cutout…')
     if(m.result){
      const r=pickResult(m.result)
-     if(m.second&&r.type==='model'){
+     if(m.second&&(r.type==='model'||r.type==='other')){
       const check=pickResult(m.second)
-      if(check.type==='model'&&check.ids[0]===r.ids[0])r.agree=true
+      if(check.type===r.type&&(r.type==='model'?check.ids[0]===r.ids[0]:check.other===r.other))r.agree=true
       else if(check.type==='model'||check.type==='other')return finish({type:'split',first:r,second:check})
      }
      finish(r);return

@@ -1,13 +1,17 @@
 const silver=new Image()
 silver.src='silver.png'
-let specimen=0,haltLagoon=()=>{},restWater=false
+let specimen=0,haltLagoon=()=>{},restWater=false,navigateLagoon=null
+const lagoonClock=performance.now()
 const guidesAt=[
  [[.59,0],[.035,.03],[.43,-.116]],[[.48,0],[.14,-.03],[.93,-.05]],[[.38,0],[.025,.05],[.51,-.22]],
  [[.225,0],[.305,.04],[.14,-.075]],[[.42,.08],[.54,-.125],[.47,-.13]],[[.45,0],[.8,-.04],[.09,.078]],
  [[.1,0],[.03,.016],[.61,.033]],[[.74,0],[.065,.03],[.38,-.04]],[[.19,.047],[.54,0],[.35,.045]],
  [[.85,0],[.42,-.02],[.62,.051]],[[.29,-.005],[.65,-.16],[.44,.07]],[[.86,0],[.5,0],[.25,.09]]
 ]
-function changeSpecimen(dir){specimen=(specimen+dir+fish.length)%fish.length;lagoon()}
+function changeSpecimen(dir){
+ if(navigateLagoon){navigateLagoon(dir);return}
+ specimen=(specimen+dir+fish.length)%fish.length;lagoon()
+}
 function waterScreen(region){
  main.innerHTML=`<div class=lagoon>
  <canvas id=shoal aria-hidden=true></canvas>
@@ -26,16 +30,16 @@ function waterScreen(region){
  if(typeof document.createElement('canvas').getBoundingClientRect==='function')requestAnimationFrame(()=>{if(page===2&&!shot)lagoon()})
 }
 function pauseLagoon(){restWater=!restWater;lagoon()}
-function lagoon(){
+function lagoon(arrival=0){
  haltLagoon()
  const mount=$('#specimenSpace'),n=specimen,f=fish[n]
  if(!mount||shot||page!==2)return
- const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,still=restWater||reduced
+ const motionQuery=matchMedia('(prefers-reduced-motion: reduce)'),reduced=motionQuery.matches,still=restWater||reduced
  $('.motion').innerHTML=still?'▶':'Ⅱ';$('.motion').setAttribute('aria-label',still?'Resume motion':'Pause motion')
- if(reduced)$('.motion').style.display='none'
+ $('.motion').style.display=reduced?'none':''
  mount.innerHTML='<canvas id=animal tabindex=0 aria-label="Illustrated '+f.name+'. Drag to rotate or use arrow keys."></canvas><div id=marks hidden></div><div id=finTip role=status hidden></div>'
- $('#names').innerHTML='<div class=serial>'+String(n+1).padStart(2,'0')+' / 12 &nbsp; · &nbsp; '+f.water+'</div><button onclick="detail('+n+')" class=speciesName>'+f.name+'<span>↗</span></button>'
- $('#clue').textContent='Tap to explore'
+ $('#names').innerHTML='<button onclick="detail('+n+')" class=speciesName>'+f.name+'<span>↗</span></button>'
+ $('#clue').innerHTML='<span class=serial>'+f.water+'</span>'
  const canvas=$('#animal'),marks=$('#marks'),shoal=$('#shoal')
  const bg=shoal.getContext('2d')
  let ocean
@@ -49,7 +53,7 @@ function lagoon(){
  const tip=$('#finTip'),touches=new Map()
  let exploring=false,zoom=1,ox=0,oy=0,pinch=null,moved=false,previousTap=-1000
  function hint(){
-  $('#clue').innerHTML=exploring?'<button class="driftBack" onclick="lagoon()">Reset view</button>':'Tap to explore'
+  $('#clue').innerHTML='<span class=serial>'+f.water+'</span>'+(exploring?'<button class="driftBack" onclick="lagoon()">Reset view</button>':'')
  }
  function anchor(){
   let b=marks.children[chose]
@@ -59,6 +63,14 @@ function lagoon(){
   tip.style.left=left+'px';tip.style.top=Math.max(3,Math.min(H-h-3,above?y-h-22:y+22))+'px'
   tip.style.setProperty('--at',Math.max(12,Math.min(w-12,x-left))+'px')
   tip.classList.toggle('under',!above)
+ }
+ let departure=null,arrivalStart=null
+ navigateLagoon=dir=>{
+  if(departure)return;
+  if(still){specimen=(n+dir+fish.length)%fish.length;lagoon();return}
+  explore();marks.hidden=true;departure={dir,start:performance.now()};
+  mount.setAttribute('aria-busy','true');
+  document.querySelectorAll('.speciesRow .flip').forEach(b=>b.disabled=true)
  }
  let prevTime=performance.now()
  let dpi=Math.min(devicePixelRatio||1,2),W,H
@@ -121,15 +133,26 @@ function lagoon(){
    if(!still)elapsed+=dt*.001
    yaw+=(ty-yaw)*(still?1:.19);pitch+=(tp-pitch)*(still?1:.19)
    let side=Math.abs(Math.sin(yaw))<.13&&Math.cos(yaw)>0&&Math.abs(pitch)<.11&&!drag
-   marks.hidden=!exploring||!side
+   marks.hidden=!!departure||!!arrival||!exploring||!side
    const idle=!exploring&&!still
-   const dx=idle?W*.045*Math.sin(elapsed*.66):ox,dy=idle?H*.04*Math.sin(elapsed*1.25):oy
+   let dx=idle?W*.045*Math.sin(elapsed*.66):ox,dy=idle?H*.04*Math.sin(elapsed*1.25):oy
+   let size=zoom,fade=1,turn=0;
    const display=behind?$('#alternate'):canvas
-   if(display)display.style.transform='translate('+dx+'px,'+dy+'px) scale('+zoom+')'
-   let angle=yaw+(idle?.27*Math.sin(elapsed*1.22):0)
-   if(renderer)renderer.draw(elapsed,angle,pitch+(idle?.06*Math.sin(elapsed*.97):0),idle?1.12:0)
+   if(departure){
+    const progress=Math.min(1,(time-departure.start)/620),ease=progress*progress;
+    dx=-departure.dir*W*.65*ease;dy=-H*.16*ease;size=zoom*(1-.78*ease);fade=1-.85*ease;turn=(departure.dir>0?.65:-Math.PI)*ease;
+    if(progress===1){specimen=(n+departure.dir+fish.length)%fish.length;lagoon(departure.dir);return}
+   }else if(arrival&&!still){
+    arrivalStart??=time;
+    const progress=Math.min(1,(time-arrivalStart)/820),ease=1-Math.pow(1-progress,3);
+    dx+=arrival*W*.52*(1-ease);dy+=H*.28*(1-ease);size*=.24+.76*ease;fade=ease;turn=(arrival>0?-.4:Math.PI)*(1-ease);
+    if(progress===1)arrival=0;
+   }
+   if(display){display.style.transform='translate('+dx+'px,'+dy+'px) scale('+size+')';display.style.opacity=fade}
+   let angle=yaw+turn+(idle?.27*Math.sin(elapsed*1.22):0)
+   if(renderer)renderer.draw(elapsed,angle,pitch+(idle?.06*Math.sin(elapsed*.97):0),departure?1.5:idle?1.12:0)
    else if(mesh&&window.paintStudy)window.paintStudy(mesh,canvas,angle,pitch,true)
-   ambient(elapsed)
+   ambient(still?0:(time-lagoonClock)*.001)
   }
   if(!still||drag)frame=requestAnimationFrame(draw)
  }
@@ -142,16 +165,22 @@ function lagoon(){
    p.width=w;p.height=h
    let g=p.getContext('2d');if(hero)g.drawImage(silver,0,0,w,h);else g.drawImage(plate,x,y,w,h,0,0,w,h)
    mesh=window.buildStudy(g.getImageData(0,0,w,h),[.12,.155,.16,.135,.11,.145,.08,.105,.15,.155,.14,.16][n],hero)
-   try{renderer=window.swimmingFish(canvas,mesh)}catch{}
+   try{renderer=window.swimmingFish(canvas,mesh)}catch(error){mount.dataset.renderError=String(error.message)}
    if(!renderer){behind=true;
     let other=document.createElement('canvas');other.id='alternate';other.width=Math.min(800,W*1.6);other.height=other.width*H/W
     canvas.style.opacity='0';mount.prepend(other)
     renderer={draw:(t,y,p)=>window.paintStudy(mesh,other,y,p,true),destroy:()=>other.remove()}
    }
+   mount.dataset.renderer=renderer.type||'software';delete mount.dataset.renderFailure;
    positionMarks()
-   if(!still)mount.animate?.([{opacity:0,transform:'scale(.965)'},{opacity:1,transform:'scale(1)'}],{duration:420,easing:'ease-out'})
+   mount.removeAttribute('aria-busy');document.querySelectorAll('.speciesRow .flip').forEach(b=>b.disabled=false)
    last=-1e5;frame=requestAnimationFrame(draw)
-  }catch{mount.innerHTML=art(n);drawFish();$('#clue').textContent='Tap the species name for details.'}
+  }catch(error){
+   renderer?.destroy();renderer=null;mount.innerHTML=art(n);drawFish();
+   mount.dataset.renderer='illustration-fallback';mount.dataset.renderFailure=String(error.message);
+   mount.removeAttribute('aria-busy');document.querySelectorAll('.speciesRow .flip').forEach(b=>b.disabled=false);
+   navigateLagoon=null;hint();
+  }
  }
  const limit=(v,d)=>Math.max(-d*(zoom-1)/2,Math.min(d*(zoom-1)/2,v))
  function scale(z,x,y){
@@ -203,8 +232,10 @@ function lagoon(){
   wake()
  }
  function resizeAll(){resize();anchor();wake()}
+ const motionChanged=()=>{if(departure)specimen=(n+departure.dir+fish.length)%fish.length;lagoon()};
+ motionQuery.addEventListener('change',motionChanged)
  window.addEventListener('resize',resizeAll)
- haltLagoon=()=>{disposed=true;cancelAnimationFrame(frame);renderer?.destroy();ocean?.destroy();window.removeEventListener('resize',resizeAll);plate.removeEventListener('load',make);silver.removeEventListener('load',make);silver.removeEventListener('error',make)}
+ haltLagoon=()=>{motionQuery.removeEventListener('change',motionChanged);navigateLagoon=null;disposed=true;cancelAnimationFrame(frame);renderer?.destroy();ocean?.destroy();window.removeEventListener('resize',resizeAll);plate.removeEventListener('load',make);silver.removeEventListener('load',make);silver.removeEventListener('error',make)}
  if(n===0&&silver.complete===false){silver.addEventListener('load',make,{once:true});silver.addEventListener('error',make,{once:true})}else if(n===0&&silver.naturalWidth||plate.naturalWidth)make();else plate.addEventListener('load',make,{once:true})
 }
 async function replayCatch(glb,title){

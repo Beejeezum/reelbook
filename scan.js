@@ -329,9 +329,10 @@ function guideMesh(image,ratio=.13,hero=false){
     dist[p]=Math.min(dist[p],1+dist[p+1],1+dist[p+W],1.414+dist[p+W+1],1.414+dist[p+W-1]);
     deepest=Math.max(dist[p],deepest);
   }
-  const step=Math.max(1,Math.round(len/(hero?510:350))),cols=Math.ceil(W/step);
+  // Retain the source-pixel fin tips; a two-pixel grid made the contour jagged.
+  const step=1,cols=W;
   const grid=new Int32Array(cols*Math.ceil(H/step)).fill(-1);
-  const xyz=[],normal=[],rgb=[],indices=[];
+  const xyz=[],normal=[],rgb=[],uv=[],indices=[];
   for(let y=0;y<H;y+=step)for(let x=0;x<W;x+=step){
     const p=y*W+x;
     if(!dist[p])continue;
@@ -340,7 +341,7 @@ function guideMesh(image,ratio=.13,hero=false){
     const profile=Math.min(1,.18+u*6,Math.max(.08,(.915-u)*2));
     const axial=(.5-y/H)*H/len
     const core=hero?Math.sqrt(Math.max(0,1-Math.pow((axial+.001)/(.088-.04*Math.max(0,(u-.45)*2)),2))):1
-    const fin=hero?Math.max(.022,Math.min(1,(.866-u)*12))*Math.max(.025,core):Math.min(1,w*7+.08)
+    const fin=hero?Math.max(.022,Math.min(1,(.866-u)*12))*Math.max(.012,core):Math.min(1,w*7+.08)
     const z=ratio/2*Math.sqrt(w*(2-w))*Math.sqrt(profile)*fin;
     const offset=xyz.length/3;
     grid[(y/step)*cols+x/step]=offset;
@@ -351,6 +352,7 @@ function guideMesh(image,ratio=.13,hero=false){
       xyz.push(u-.5,(H*.5-y)/len,z*sign);
       normal.push(nx/magnitude,ny/magnitude,sign/magnitude);
       for(let k=0;k<3;k++)rgb.push(data[4*p+k]);
+      uv.push((x+.5)/W,(y+.5)/H);
     }
   }
   const edges=new Set(),stride=xyz.length/3;
@@ -365,11 +367,54 @@ function guideMesh(image,ratio=.13,hero=false){
     if(a>=0&&d>=0){face(a,c,d);face(a,d,b)}
     else{face(a,c,b);face(c,d,b)}
   }
+  // Close both flanks at the same rounded rim, rather than bridging a flat
+  // strip with opposing flank normals (the bright zipper visible from above).
+  const rim=new Map();
   for(const edge of edges){
     const a=Math.floor(edge/stride),b=edge%stride;
-    indices.push(b,a,a+1,b,a+1,b+1);
+    if(!rim.has(a))rim.set(a,new Set());if(!rim.has(b))rim.set(b,new Set());
+    rim.get(a).add(b);rim.get(b).add(a);
   }
-  return {xyz:new Float32Array(xyz),rgb:new Uint8Array(rgb),normal:new Float32Array(normal),indices:new Uint32Array(indices)};
+  for(let pass=0;pass<2;pass++){
+    const next=[];
+    for(const [a,neighbors] of rim){
+      if(neighbors.size!==2)continue;
+      const [b,c]=neighbors;
+      next.push([a,.5*xyz[3*a]+.25*(xyz[3*b]+xyz[3*c]),.5*xyz[3*a+1]+.25*(xyz[3*b+1]+xyz[3*c+1])]);
+    }
+    for(const [a,x,y] of next)for(const v of [a,a+1]){xyz[3*v]=x;xyz[3*v+1]=y;xyz[3*v+2]=0}
+  }
+  normal.fill(0);
+  for(let i=0;i<indices.length;i+=3){
+    const ids=indices.slice(i,i+3),[a,b,c]=ids.map(v=>3*v);
+    const x=xyz[b]-xyz[a],y=xyz[b+1]-xyz[a+1],z=xyz[b+2]-xyz[a+2];
+    const X=xyz[c]-xyz[a],Y=xyz[c+1]-xyz[a+1],Z=xyz[c+2]-xyz[a+2];
+    const n=[y*Z-z*Y,z*X-x*Z,x*Y-y*X];
+    for(const v of ids)for(let k=0;k<3;k++)normal[3*v+k]+=n[k];
+  }
+  // Smooth the geometric normals over neighboring samples. The chamfer
+  // distance grid otherwise leaves a row-by-row lighting pattern at the rim.
+  let smooth=Float32Array.from(normal);
+  for(let pass=0;pass<2;pass++){
+    const next=new Float32Array(smooth.length);
+    for(let i=0;i<grid.length;i++){
+      const a=grid[i];if(a<0)continue;
+      for(let side=0;side<2;side++){
+        const at=3*(a+side);let count=2;
+        for(let k=0;k<3;k++)next[at+k]=2*smooth[at+k];
+        for(const j of [i-1,i+1,i-cols,i+cols]){
+          const b=grid[j];if(b===undefined||b<0)continue;count++;
+          for(let k=0;k<3;k++)next[at+k]+=smooth[3*(b+side)+k];
+        }
+        for(let k=0;k<3;k++)next[at+k]/=count;
+      }
+    }
+    for(const a of rim.keys())for(let k=0;k<3;k++)next[3*a+k]=next[3*(a+1)+k]=(next[3*a+k]+next[3*(a+1)+k])*.5;
+    smooth=next;
+  }
+  for(let i=0;i<normal.length;i++)normal[i]=smooth[i];
+  for(let i=0;i<normal.length;i+=3){const m=Math.hypot(...normal.slice(i,i+3))||1;for(let k=0;k<3;k++)normal[i+k]/=m}
+  return {xyz:new Float32Array(xyz),rgb:new Uint8Array(rgb),normal:new Float32Array(normal),indices:new Uint32Array(indices),uv:new Float32Array(uv),texture:{width:W,height:H,data}};
 }
 function guideModel(container,canvas,depthRatio){
   if(typeof container==='string')container=document.querySelector(container);
