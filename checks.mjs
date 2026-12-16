@@ -61,3 +61,13 @@ test('closed season and Caloosa exceptions override the generic summary',()=>{
  assert.match(c.catchFacts(10,-1),/50 listed/)
  assert.match(c.catchFacts(6),/Avoid eating/)
 })
+test('habitat compass uses geographic north and wraps the eight directions',()=>{
+ const src=readFileSync('coast.jsx','utf8')
+ const c=vm.createContext({})
+ vm.runInContext(src.slice(src.indexOf('function direction('),src.indexOf('function HabitatPanel')),c)
+ const bank=[26.48112,-80.08261]
+ assert.equal(c.direction(bank,[26.48070,-80.08260]),'S')
+ assert.equal(c.direction(bank,[26.48837,-80.08116]),'N')
+ assert.equal(c.direction(bank,[26.48112,-80.084]),'W')
+ assert.equal(c.direction(bank,[26.483,-80.0805]),'NE')
+})

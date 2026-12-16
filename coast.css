@@ -63,3 +63,15 @@ body.scanning #scanState:before{content:"";position:absolute;left:16px;top:23px;
 .bank .findHabitat{background:none;color:#006b65;padding:0;min-height:42px;font-size:14px}
 .bank:has(.findHabitat) .windowTime{margin-top:0}
 .pinGuide{border-left:3px solid #12645d;padding-left:12px;margin:12px 0;font-size:14px}
+.rangePanel{padding-block:6px 10px;font:14px system-ui;color:#082d35}
+.rangeHeading,.rangeRead,.rangeCycle,.rangeTools{display:flex;align-items:center;justify-content:space-between}
+.rangeHeading small{font:650 11px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.05em}
+.rangeHeading button{background:none;color:#006b65;padding:0 5px;min-height:44px}
+.rangeRead strong{display:block;font:italic 29px/1.12 Georgia;letter-spacing:-1px}
+.rangeRead span,.rangePanel>small{font:13px/1.35 system-ui;color:#425c5a}
+.rangeCycle{gap:6px}
+.rangeCycle button{border-radius:50%;background:#e3ebe5;color:#0a383e;font:26px Georgia;width:44px;height:44px;padding:0}
+.rangeTools{gap:6px;margin:12px 0 6px}
+.rangeTools>*{flex:1;display:grid;place-items:center;min-height:44px;font:600 13px system-ui;background:#ece9de;color:#07353d;border-radius:12px;padding:0 5px;text-decoration:none}
+.rangeTools button:first-child{background:#07353d;color:white;flex:1.45}
+@media(max-width:370px){.rangeRead strong{font-size:24px}.rangeCycle{gap:3px}.rangeRead span,.rangePanel>small{font-size:12px}}

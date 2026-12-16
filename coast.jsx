@@ -39,7 +39,7 @@ function Zone({map,spot}){
  const [open,toggle]=useState(false),[status,show]=useState(''),[mode,set]=useState(-1)
  const pins=useRef(),pending=useRef()
  useEffect(()=>()=>{
-   pending.current?.abort()
+   pending.current?.abort();pins.current?.remove()
  },[])
  function clear(){
   pending.current?.abort();pending.current=null
@@ -113,18 +113,64 @@ const habitat=[
  [10,'Lake Osborne',[[26.61605,-80.07552],[26.61427,-80.07301],[26.61175,-80.07836],[26.61120,-80.07708],[26.60779,-80.07895],[26.60126,-80.07391],[26.60056,-80.07743],[26.59544,-80.07933],[26.58877,-80.07946]]],
  [3,'Caloosa',[[26.499169,-80.080867]]]
 ]
-function addHabitat(m,ids){
+function addHabitat(m,ids,openTarget){
  const layer=L.layerGroup()
  for(const [owner,lake,points] of habitat){
   if(!ids.includes(owner))continue
-  for(const coords of points){
-   const label='FWC fish attractor · '+lake
-   L.marker(coords,{title:label,zIndexOffset:-100,icon:L.divIcon({className:'habitat',html:'<span></span>',iconSize:[40,40]})})
-    .bindPopup('<strong>'+label+'</strong><p>Submerged habitat. Shore access and current condition unverified.</p>'+coords.join(', ')+'<br><a target="_blank" rel="noreferrer" href="https://myfwc.com/media/3647/fw-fishattractorlist.pdf#page=7">FWC coordinates ↗</a>').addTo(layer)
-  }
+  points.forEach((coords,index)=>{
+   const label='FWC fish attractor · '+lake+' · '+(index+1)
+   L.marker(coords,{title:label,zIndexOffset:-100,icon:L.divIcon({className:'habitat',html:'<span></span>',iconSize:[44,44]})})
+    .on('click',()=>openTarget(owner,coords)).addTo(layer)
+  })
  }
  function update(){if(m.getZoom()>=14)layer.addTo(m);else layer.remove()}
  m.on('zoomend',update);update()
+}
+function direction(from,to){
+ const rad=Math.PI/180,d=(to[1]-from[1])*rad,a=from[0]*rad,b=to[0]*rad
+ const angle=Math.atan2(Math.sin(d)*Math.cos(b),Math.cos(a)*Math.sin(b)-Math.sin(a)*Math.cos(b)*Math.cos(d))/rad
+ return ['N','NE','E','SE','S','SW','W','NW'][Math.round(angle/45+8)%8]
+}
+function HabitatPanel({map,owner,target,select,close}){
+ const [,lake,points]=habitat.find(h=>h[0]===owner)
+ const [custom,start]=useState(null),[placing,placePoint]=useState(false)
+ const bank=[spots[owner].lat,spots[owner].lng],origin=custom||bank
+ const ranked=points.slice().sort((a,b)=>map.current.distance(origin,a)-map.current.distance(origin,b))
+ const index=ranked.indexOf(target),meters=map.current.distance(origin,target),yards=Math.round(meters/.9144)
+ const range=yards>=1760?(yards/1760).toFixed(1)+' mi':yards+' yd'
+ useEffect(()=>{
+  const m=map.current,overlay=L.layerGroup().addTo(m)
+  const endpoints=[custom||bank,target]
+  m.stop();m.invalidateSize({pan:false})
+  for(const style of [{color:'#042733',weight:5,opacity:.7},{color:'#ffdc8f',weight:3,dashArray:'5 7'}]){
+   L.polyline(endpoints,{...style,interactive:false}).addTo(overlay)
+  }
+  L.circleMarker(target,{radius:17,color:'#ffdc8f',weight:3,fill:false,interactive:false}).addTo(overlay)
+  if(custom)L.circleMarker(custom,{radius:7,color:'#052436',weight:3,fillColor:'#ffdc8f',fillOpacity:1,interactive:false}).addTo(overlay)
+  m.fitBounds(endpoints,{maxZoom:18,paddingTopLeft:[44,58],paddingBottomRight:[70,42],animate:false})
+  return ()=>overlay.remove()
+ },[custom,target])
+ useEffect(()=>{
+  if(!placing)return
+  const m=map.current
+  const setOrigin=e=>{start([e.latlng.lat,e.latlng.lng]);placePoint(false)}
+  m.on('click',setOrigin)
+  return ()=>m.off('click',setOrigin)
+ },[placing])
+ const move=delta=>{placePoint(false);select(ranked[(index+delta+ranked.length)%ranked.length])}
+ return <div className="bank rangePanel">
+  <div className="rangeHeading"><small>{lake} · FWC habitat</small><button onClick={close}>Done</button></div>
+  <div className="rangeRead" aria-live="polite">
+   <div><strong>≈ {range} {yards>0?direction(origin,target):''}</strong><span>{custom?'From your point':'From estimated shore pin'}</span></div>
+   {ranked.length>1&&<div className="rangeCycle"><button aria-label="Previous habitat" onClick={()=>move(-1)}>‹</button><span>{index+1} / {ranked.length}</span><button aria-label="Next habitat" onClick={()=>move(1)}>›</button></div>}
+  </div>
+  <div className="rangeTools">
+   <button onClick={()=>placePoint(!placing)}>{placing?'Cancel':custom?'Move my point':'Set my point'}</button>
+   {custom?<button onClick={()=>{start(null);placePoint(false)}}>Use bank</button>:ranked.length>1&&<button onClick={()=>move(-index)}>Nearest</button>}
+   <a href="https://myfwc.com/media/3647/fw-fishattractorlist.pdf#page=7" target="_blank" rel="noreferrer">FWC ↗</a>
+  </div>
+  <small role="status">{placing?'Tap the map where you would stand.':'Straight line only · Check access and obstructions.'}</small>
+ </div>
 }
 function symbol(i){
  const type=fieldTactics[i][1]
@@ -133,10 +179,15 @@ function symbol(i){
 }
 function Chart({ids,initial}){
  const host=useRef(),map=useRef(),markers=useRef({}),[selected,pick]=useState(initial),[layer,skin]=useState(lastLayer),[failed,error]=useState(false),[reload,retry]=useState(0)
+ const [target,select]=useState(null)
  const spot=spots[selected],point=i=>[spots[i].lat,spots[i].lng]
  function focus(i){map.current?.flyTo(point(i),i===3?17:16,{duration:.6,animate:!matchMedia('(prefers-reduced-motion: reduce)').matches})}
- function fit(){map.current.fitBounds(ids.map(point),{padding:[44,52],maxZoom:15,animate:false})}
- function choose(i){active=i;pick(i);plan()}
+ function fit(){select(null);map.current.fitBounds(ids.map(point),{padding:[44,52],maxZoom:15,animate:false})}
+ function choose(i){select(null);active=i;pick(i);plan()}
+ function showTarget(i,coords){
+  if(active!==i){active=i;pick(i);plan()}
+  map.current.closePopup();select(coords)
+ }
  useEffect(()=>{
   const m=map.current=L.map(host.current,{zoomControl:false,minZoom:8,maxZoom:19,attributionControl:true})
   m.attributionControl.setPrefix(false)
@@ -147,7 +198,7 @@ function Chart({ids,initial}){
     marker.on('click',()=>{choose(i);focus(i)})
     group.addLayer(marker)
   })
-  m.addLayer(group);fit();addHabitat(m,ids)
+  m.addLayer(group);fit();addHabitat(m,ids,showTarget)
   if(gps)L.circleMarker([gps.latitude,gps.longitude],{radius:7,weight:3,color:'#fff',fillColor:'#1280ff',fillOpacity:1}).addTo(m)
   L.control.scale({imperial:true,metric:false}).addTo(m)
   L.control.zoom({position:'topright'}).addTo(m)
@@ -172,15 +223,18 @@ function Chart({ids,initial}){
  return <MotionConfig reducedMotion="user"><section className="chart">
   <div className="atlasTools"><div id="layers">{skins.map((label,i)=><button key={label} aria-pressed={layer===i} className={layer===i?'on':''} onClick={()=>skin(i)}>{label}</button>)}</div><button className="tools" onClick={()=>spotTools()}>Filters</button></div>
   <div className="seaMap"><div ref={host} className="seaCanvas" aria-label="Fishing access near Boca Raton"/>
-   <Zone spot={spot} map={map}/><button className="fit" aria-label="Show all places" onClick={fit}>⤢</button>
+   {!target&&<Zone spot={spot} map={map}/>}<button className="fit" aria-label="Show all places" onClick={fit}>⤢</button>
    {failed&&<div className="fault">Imagery unavailable <button onClick={()=>skin(layer===3?0:3)}>Switch layer</button><button onClick={()=>retry(reload+1)}>Retry</button></div>}
   </div>
-  <motion.div className="bank" key={selected} initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{duration:.2}}>
+  {target?<HabitatPanel key={selected} map={map} owner={selected} target={target} select={select} close={()=>{select(null);focus(selected)}}/>:<motion.div className="bank"  key={selected} initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{duration:.2}}>
    <button className="bankName" onClick={expandBank}><span><small>{spot.water} · {pinName(selected)}</small><strong>{spot.name}</strong><em>{spot.target} {gps?' · '+distance(selected).toFixed(1)+' mi':''}</em></span><b>↗</b></button>
-   {habitat.some(h=>h[0]===selected)&&<button className="findHabitat" onClick={()=>map.current.fitBounds([point(selected),...habitat.find(h=>h[0]===selected)[2]],{padding:[40,55],maxZoom:17})}>◎ Show FWC fish attractors</button>}
+   {habitat.some(h=>h[0]===selected)&&<button className="findHabitat" onClick={()=>{
+    const points=habitat.find(h=>h[0]===selected)[2],dist=p=>map.current.distance(point(selected),p)
+    showTarget(selected,points.reduce((a,b)=>dist(a)<=dist(b)?a:b))
+   }}>◎ Show FWC fish attractors</button>}
    <LightWindow spot={spot}/>
    <div className="bankBar"><button onClick={()=>focus(selected)}>Zoom in</button><button onClick={()=>spotList()}>All {ids.length}</button><button onClick={()=>pop('<h2>'+esc(spot.name)+'</h2>'+rigFigure(spotRigs[selected],true)+'<p>'+esc(spot.rig)+'</p><details><summary>What else works</summary>'+esc(spot.fallback)+'</details>'+btn('Browse other setups','tripKit()','link'))}>Gear</button><a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(spot.name+' Florida')}>Directions</a></div>
-  </motion.div>
+  </motion.div>}
  </section></MotionConfig>
 }
 window.leaveChart=()=>{root?.unmount();root=null}
