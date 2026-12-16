@@ -52,7 +52,7 @@ test('every species and location has a labeled interactive rig',()=>{
  }
 })
 test('closed season and Caloosa exceptions override the generic summary',()=>{
- const app=readFileSync('app.js','utf8'),c=vm.createContext({place:3,ic:()=>'',snookClosed:()=>true})
+ const app=readFileSync('app.js','utf8'),c=vm.createContext({place:3,link:()=>'',ic:()=>'',snookClosed:()=>true})
  vm.runInContext(readFileSync('fish.js','utf8')+app.slice(app.indexOf('function catchFacts'),app.indexOf('function detail(')),c)
  for(const i of [0,8])assert.match(c.catchFacts(i),/Release now.*No harvest/s)
  assert.match(c.catchFacts(10),/8″ total minimum/)

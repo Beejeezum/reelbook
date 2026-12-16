@@ -134,7 +134,7 @@ function symbol(i){
 function Chart({ids,initial}){
  const host=useRef(),map=useRef(),markers=useRef({}),[selected,pick]=useState(initial),[layer,skin]=useState(lastLayer),[failed,error]=useState(false),[reload,retry]=useState(0)
  const spot=spots[selected],point=i=>[spots[i].lat,spots[i].lng]
- function focus(i){map.current?.flyTo(point(i),16,{duration:.6,animate:!matchMedia('(prefers-reduced-motion: reduce)').matches})}
+ function focus(i){map.current?.flyTo(point(i),i===3?17:16,{duration:.6,animate:!matchMedia('(prefers-reduced-motion: reduce)').matches})}
  function fit(){map.current.fitBounds(ids.map(point),{padding:[44,52],maxZoom:15,animate:false})}
  function choose(i){active=i;pick(i);plan()}
  useEffect(()=>{
@@ -177,7 +177,7 @@ function Chart({ids,initial}){
   </div>
   <motion.div className="bank" key={selected} initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{duration:.2}}>
    <button className="bankName" onClick={expandBank}><span><small>{spot.water} · {pinName(selected)}</small><strong>{spot.name}</strong><em>{spot.target} {gps?' · '+distance(selected).toFixed(1)+' mi':''}</em></span><b>↗</b></button>
-   {habitat.some(h=>h[0]===selected)&&<button className="findHabitat" onClick={()=>map.current.fitBounds([point(selected),...habitat.find(h=>h[0]===selected)[2]],{padding:[40,55],maxZoom:16})}>◎ Show FWC fish attractors</button>}
+   {habitat.some(h=>h[0]===selected)&&<button className="findHabitat" onClick={()=>map.current.fitBounds([point(selected),...habitat.find(h=>h[0]===selected)[2]],{padding:[40,55],maxZoom:17})}>◎ Show FWC fish attractors</button>}
    <LightWindow spot={spot}/>
    <div className="bankBar"><button onClick={()=>focus(selected)}>Zoom in</button><button onClick={()=>spotList()}>All {ids.length}</button><button onClick={()=>pop('<h2>'+esc(spot.name)+'</h2>'+rigFigure(spotRigs[selected],true)+'<p>'+esc(spot.rig)+'</p><details><summary>What else works</summary>'+esc(spot.fallback)+'</details>'+btn('Browse other setups','tripKit()','link'))}>Gear</button><a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(spot.name+' Florida')}>Directions</a></div>
   </motion.div>

@@ -276,8 +276,8 @@ body.scanning .lightbox:not(:has(.isolated)) .catchImage{animation:studyFrame 4s
 .facts.release .decision{background:#a63423}
 .facts.release{background:#fff1df;border-color:#e2c5ae}
 .facts .limits{display:grid;grid-template-columns:1fr 1fr}
-.facts .limits div,.facts .bag{padding:12px 14px}
-.facts .limits div+div{border-left:1px solid #10302d20}
+.facts .limits button,.facts .bag{padding:12px 14px}
+.facts .limits button+button{border-left:1px solid #10302d20}
 .facts .bag{border-top:1px solid #10302d20}
 .facts small{color:#446465;margin-bottom:4px}
 .facts b{font:720 17px/1.15 system-ui;letter-spacing:-.035em;display:block}
@@ -285,3 +285,7 @@ body.scanning .lightbox:not(:has(.isolated)) .catchImage{animation:studyFrame 4s
 .seasonInfo{margin-bottom:12px}
 #answer h2{margin-bottom:8px}
 .inside .fast{background:var(--paper);margin-block:8px}
+.facts .limits button{display:block;text-align:left;background:transparent;border-radius:0;color:inherit;min-width:0}
+.facts .limits button[aria-expanded=true]{background:#0c464b10}
+.factNote{padding:12px 14px;border-top:1px solid #10302d20}
+.factNote a{display:inline-block;font-weight:650;color:#075650}

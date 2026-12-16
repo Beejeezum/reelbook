@@ -40,25 +40,32 @@ const fma='https://myfwc.com/fishing/freshwater/regulations/fish-management-area
 function snookClosed(){let d=new Date().toLocaleDateString('en-US',{timeZone:'America/New_York'}).split('/').map(Number);return d[0]===1||d[0]===12&&d[1]>=15||d[0]>=6&&d[0]<=8}
 function model(i){pop('<h2>'+fish[i].name+'</h2><p class=sub>Illustrated 3D study · Drag to rotate</p><div id=guide3d></div><p>Built from a painted profile with estimated width. Use photos and written marks for identification.</p>'+btn('Back to species','detail('+i+')','solid'));let canvas=document.createElement('canvas');let rect=rects[i];canvas.width=rect[2];canvas.height=rect[3];canvas.getContext('2d').drawImage(plate,...rect,0,0,canvas.width,canvas.height);guideModel($('#guide3d'),canvas,[.13,.16,.15,.14,.12,.16,.11,.14,.18,.17,.14,.15][i])}
 function jumpDetail(k){let target=$('#section'+k);if(target)modal.scrollTop+=target.getBoundingClientRect().top-modal.getBoundingClientRect().top-72}
-function catchFacts(i){
- const f=fish[i],cal=place===3,closed=i===0&&snookClosed(),release=closed||cal&&i===8
+function catchFacts(i,site=place){
+ const f=fish[i],cal=site===3,closed=i===0&&snookClosed(),release=closed||cal&&i===8
  const size=cal&&i===10?'8″ total minimum':f.size
  const status=closed?'Release now · Season closed':release?'Release now · Caloosa Park':i>=8?'Check lake rules':'Verify before keeping'
  const food=i===6?'Avoid eating':i>=8?'Check lake advisory':'Check meal limits'
  const area=i>=8?(cal?'Caloosa Park':'Florida freshwater'):'SE Florida · State waters'
  return `<section class="facts ${release?'release':''}">
  <div class=decision>${ic(release?'x':'ruler')}<strong>${status}</strong></div>
- <div class=limits><div><small>${closed?'In season':'Length'}</small><b>${size}</b></div><div><small>Food</small><b class="${i===6?'hazard':''}">${food}</b></div></div>
+ <div class=limits><button type=button aria-expanded=false onclick="showFact(this,0)"><small>${closed?'In season':'Length'} ↘</small><b>${size}</b></button><button type=button aria-expanded=false onclick="showFact(this,1)"><small>Food ↘</small><b class="${i===6?'hazard':''}">${food}</b></button></div>
+ <div hidden class=factNote>${f.measure} ${link(f.measureSource,'FWC method')}</div>
+ <div hidden class=factNote>${i>=8&&![2,10].includes(site)?'Check the exact lake or canal before eating. No meal limit is verified for this location.':i===6?f.food:f.food+' '+f.mealNote} ${link(f.foodSource||f.advisory,i===6?'CDC guidance':'Florida Health')}</div>
  <div class=bag><small>${area} · Daily limit</small>${release?'No harvest':f.bag}</div></section>`
 }
-function detail(i){let f=fish[i],ph=photos[i]
+function showFact(button,k){
+ const facts=button.closest('.facts'),opening=button.getAttribute('aria-expanded')!=='true'
+ facts.querySelectorAll('.limits button').forEach((b,j)=>b.setAttribute('aria-expanded',String(j===k&&opening)))
+ facts.querySelectorAll('.factNote').forEach((n,j)=>n.hidden=j!==k||!opening)
+}
+function detail(i,site=place){let f=fish[i],ph=photos[i]
 pop(`<div class=portrait>${art(i)}<h2>${f.name}</h2></div><div class=sub><i>${f.scientific}</i> · ${f.water}</div>
 <div class=fast>${['Rules','Markings','Food','Tackle'].map((t,k)=>btn(t,'jumpDetail('+k+')','')).join('')}</div>
-<div id=section0>${catchFacts(i)}<details class=seasonInfo><summary>Season & exceptions</summary>${f.season} ${f.bag} ${link(f.source,'FWC rules')}</details></div><div class="row wrap">${btn('Measure','choose('+i+',3)','solid','ruler')}${btn('Log catch','assignFish('+i+');entry()','outline','plus')}</div>
+<div id=section0>${catchFacts(i,site)}<details class=seasonInfo><summary>Season & exceptions</summary>${f.season} ${f.bag} ${link(f.source,'FWC rules')}</details></div><div class="row wrap">${btn('Measure','choose('+i+',3)','solid','ruler')}${btn('Log catch','assignFish('+i+');entry()','outline','plus')}</div>
 ${window.guideModel&&plate.naturalWidth?btn('Explore in 3D','model('+i+')','link'):''}<div id=section1 class=eyebrow>Check all three marks</div><ul>${f.marks.map(m=>'<li>'+m+'</li>').join('')}</ul>
 ${shot&&page===2?'<img class=photo src="'+shot+'" alt="Your catch">':''}<img class=photo src="${ph[0]}" referrerpolicy=no-referrer alt="${f.name} reference photo" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false;drawFish()"><div hidden>${art(i)}<small>Illustration only. Open the source for a reference photo.</small></div><small>${link(ph[1]||ph[0],'Photo source & credit')} ${ph[2]?link(ph[2],'FWC identification'):''}</small>
 ${compareMarks(i)}<div class=eyebrow>How to measure</div>${f.measure} ${link(f.measureSource,"FWC method")}<div class=eyebrow>Can I keep it?</div>Confirm the ID, size on a real ruler, location, season, license and current bag limits. If unsure, release promptly. ${link(f.source,'FWC rules')} ${i>=8?link(fma,'Local exceptions'):''}
-<div id=section2 class=eyebrow>Can I eat it?</div>${i>=8&&place>=0&&![2,10].includes(place)?'<div class=notice>There’s no verified meal limit here for '+spots[place].name+'. Do not apply another lake’s limit.</div>':''}${f.food} ${f.foodSource?link(f.foodSource,"CDC guidance"):""}<div class=notice>Meal limits use a 180 lb adult and 6 oz cooked or 8 oz raw per meal. Check the exact waterbody and guidance for children or pregnancy. Combine meals using the strictest limit. Cooking does not remove mercury. See Table 2 for smaller portions. Avoid fish from active blooms or posted closures. ${link(f.advisory,'Florida Health guide')}</div>
+<div id=section2 class=eyebrow>Can I eat it?</div>${i>=8&&site>=0&&![2,10].includes(site)?'<div class=notice>There’s no verified meal limit here for '+spots[site].name+'. Do not apply another lake’s limit.</div>':''}${f.food} ${f.foodSource?link(f.foodSource,"CDC guidance"):""}<div class=notice>Meal limits use a 180 lb adult and 6 oz cooked or 8 oz raw per meal. Check the exact waterbody and guidance for children or pregnancy. Combine meals using the strictest limit. Cooking does not remove mercury. See Table 2 for smaller portions. Avoid fish from active blooms or posted closures. ${link(f.advisory,'Florida Health guide')}</div>
 <div id=section3 class=eyebrow>Starter rig</div>${rigFigure(fishRigs[i],true)}<p>${f.rig}</p>${btn('Back','modal.close()','outline')}`)}
 function choose(i,p){assignFish(i);go(p)}
 const fork=i=>i===4||i===6
@@ -286,7 +293,7 @@ function drawMap(){
  el.onpointercancel=()=>{drag=null;drawMap()}
 }
 window.addEventListener('resize',()=>{if(page===1&&!window.coastMap)drawMap()})
-function plan(){let i=active,s=spots[i],v=visits(i),a=v.filter(l=>l.crowd>=0),t=targetIDs[i],e=explanations[i]||[];$('#plan').innerHTML=`<section class=panel style="margin:0"><button class=backMap onclick="document.body.classList.remove('expandedPlan')">↓ Back to map</button><div class=tag style="color:#207265">${s.water} · ${s.pin||"Park area"}</div><h2 style="margin:8px 0">${s.name}</h2>${t>=0?btn(s.target,'detail('+t+')','link','guide'):s.target}
+function plan(){let i=active,s=spots[i],v=visits(i),a=v.filter(l=>l.crowd>=0),t=targetIDs[i],e=explanations[i]||[];$('#plan').innerHTML=`<section class=panel style="margin:0"><button class=backMap onclick="document.body.classList.remove('expandedPlan')">↓ Back to map</button><div class=tag style="color:#207265">${s.water} · ${pinName(i)}</div><h2 style="margin:8px 0">${s.name}</h2>${t>=0?btn(s.target,'detail('+t+','+i+')','link','guide'):s.target}
 <div class="row wrap">${btn('Fish here','startHere('+i+')','solid','cam')}${btn('Log visit','entry(true,null,'+i+')','outline','plus')}${link('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(s.name+' Florida'),'Directions')} ${link('https://www.google.com/maps/@?api=1&map_action=map&center='+s.lat+','+s.lng+'&zoom=17&basemap=satellite','Satellite')}</div>
 ${pinGuide(i)}<div id=conditions></div><div class=eyebrow>First cast</div>${s.where}
 <div class=eyebrow>Setup</div><p>${s.rig}</p>${rigFigure(spotRigs[i])}<details><summary>What else works</summary>${s.fallback}</details>
