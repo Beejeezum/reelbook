@@ -196,3 +196,11 @@ body>header{padding-top:env(safe-area-inset-top)}.night .lagoon{height:calc(100s
 #pixelRead details{margin:0 0 8px;padding:0;border:none;background:transparent}
 #pixelRead summary{min-height:36px;font-size:13px;color:#305c56;font-weight:600}
 #scanState{overflow-wrap:anywhere}
+body>main{isolation:isolate;position:relative;z-index:0}
+body>nav{position:fixed;inset:auto 0 0;z-index:100;pointer-events:auto;display:flex;align-items:center;transform:translateZ(0)}
+body>nav button{display:flex;pointer-events:auto;align-items:center;touch-action:manipulation}
+body>nav svg{pointer-events:none}
+@media(max-width:950px){
+ body{overflow-x:hidden}
+ body>nav{width:100vw;max-width:100%}
+}
