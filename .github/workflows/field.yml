@@ -1,0 +1,52 @@
+name: Field check
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-fund --no-audit
+      - run: npm test && npm run build
+      - name: Exercise mobile map and file selection in Chrome
+        run: |
+          npm install --no-save --no-audit playwright-core@1.56.1
+          python3 -m http.server 4100 --bind 127.0.0.1 --directory dist &
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright-core'
+          import assert from 'node:assert/strict'
+          const browser=await chromium.launch({channel:'chrome'})
+          const p=await browser.newPage({viewport:{width:393,height:852},hasTouch:true,isMobile:true})
+          const errors=[]
+          p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+          p.on('console',msg=>{if(msg.type()==='error')console.log(msg.text().slice(0,180))})
+          try{
+            await p.goto('http://127.0.0.1:4100/')
+            await p.getByRole('button',{name:'Spots',exact:true}).click()
+            await p.locator('.leaflet-container').waitFor()
+            await p.locator('.leaflet-marker-icon').first().waitFor()
+            await p.getByText('Satellite',{exact:true}).click()
+            await p.locator('.leaflet-tile[src*="eox.at"]').first().waitFor({state:'attached'})
+            await p.getByText('Zoom in',{exact:true}).last().click()
+            await p.locator('.bankName').click()
+            await p.locator('.backMap').click()
+            console.log('PASS map controls and spot sheet')
+            await p.locator('nav .capture').click()
+            await p.locator('#file').setInputFiles('silver.png')
+            await p.locator('#pixelRead summary').waitFor()
+            console.log('PASS image decode',await p.locator('#pixelRead').innerText())
+            await p.locator('#scanState').filter({hasText:/Loading|Comparing|unavailable|stopped/i}).waitFor({timeout:10000})
+            console.log('Scan state',await p.locator('#scanState').innerText())
+            assert.deepEqual(errors,[])
+          }finally{await browser.close()}
+          JS
