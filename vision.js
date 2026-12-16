@@ -1,0 +1,240 @@
+let worker=null,jobNumber=0,workerUrl='',expiry,modelRunning=false,latestImage=null,cacheResult=null,cropBox=null,localGuess=null
+const remoteEnabled=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&document.querySelector('meta[name="local-vision"]')?.content==='enabled'
+const labels=['common snook fish','mangrove gray snapper fish','sheepshead fish with vertical black stripes','crevalle jack fish','Florida pompano fish','red drum redfish','great barracuda fish','spotted seatrout fish','largemouth bass fish','butterfly peacock bass fish','bluegill sunfish','Mayan cichlid fish','saltwater catfish with whiskers','pufferfish','shark','tarpon','striped mullet','tilapia','black drum fish','permit fish','ladyfish','lizardfish','a person without a fish','a landscape without a fish','an unrelated object']
+const extras=['Catfish','Pufferfish','Shark','Tarpon','Striped mullet','Tilapia','Black drum','Permit','Ladyfish','Lizardfish']
+function clipRunner(){
+ let model,Raw
+ self.onmessage=async({data:d})=>{
+  let phase='library';let send=msg=>self.postMessage({...msg,id:d.id})
+  try{
+   if(!model)model=(async()=>{
+    let lib=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js')
+    lib.env.allowLocalModels=false
+    lib.env.backends.onnx.wasm.numThreads=1
+    phase='weights';Raw=lib.RawImage
+    return lib.pipeline('zero-shot-image-classification','Xenova/clip-vit-base-patch32',{device:'wasm',dtype:'q8',progress_callback:e=>{
+     if(e.status==='progress'&&e.file?.endsWith('.onnx'))send({progress:Math.round(e.progress||0)})
+    }})
+   })()
+   const classify=await model
+   phase='inference';send({ready:true})
+   const input=new Raw(d.pixels,d.size,d.size,4)
+   const result=await classify(input,d.labels,{hypothesis_template:'a photograph of {}.'})
+   send({result})
+  }catch(e){send({error:true,phase})}
+ }
+}
+function stopVision(){
+ deepJob?.abort();deepJob=null
+ jobNumber++;clearTimeout(expiry)
+ if(modelRunning)disposeModel()
+}
+function disposeModel(){worker?.terminate();worker=null;if(workerUrl)URL.revokeObjectURL(workerUrl);workerUrl='';modelRunning=false}
+function viewOfPhoto(limit=800){
+ const c=document.createElement('canvas'),g=c.getContext('2d')
+ let [x,y,w,h]=cropBox||[0,0,picture.width,picture.height]
+ const scale=Math.min(1,limit/Math.max(w,h))
+ c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale))
+ g.drawImage(picture,x,y,w,h,0,0,c.width,c.height)
+ return c
+}
+function tracePhoto(canvas){
+ const raw=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)
+ for(const t of [42,65,26]){
+  const v=window.traceOutline(raw,t)
+  if(v.error||v.warning)continue
+  const ranked=rankProfiles(profile(v),guideOutlines,water)
+  if(!ranked.length)continue
+  const c=canvas.getContext('2d');c.beginPath()
+  for(let x=v.left;x<=v.right;x++)c.lineTo(x,v.top[x])
+  for(let x=v.right;x>=v.left;x--)c.lineTo(x,v.bottom[x])
+  c.closePath();c.strokeStyle='#072733';c.lineWidth=5;c.stroke();c.strokeStyle='#ffd266';c.lineWidth=2;c.stroke()
+  return {type:"shape",ids:ranked.map(v=>v.id),trace:canvas.toDataURL('image/jpeg',.86)}
+ }
+ return null
+}
+function pickResult(rows){
+ const sorted=rows.map(r=>({id:labels.indexOf(r.label),score:r.score})).filter(r=>r.id>=0&&Number.isFinite(r.score)).sort((a,b)=>b.score-a.score)
+ if(!sorted.length||sorted[0].id>=22||sorted[0].score<.14)return {type:'unknown'}
+ let lead=sorted[0]
+ if(lead.id>=12)return {type:'other',other:extras[lead.id-12]}
+ let ids=sorted.filter(r=>r.id<12&&r.score>=lead.score*.31).slice(0,3).map(r=>r.id)
+ return {type:'model',ids}
+}
+function chooseResult(rows){
+ let result=pickResult(rows)
+ if(result.type==='unknown'&&localGuess&&rows[0]&&labels.indexOf(rows[0].label)<22)return localGuess
+ return result
+}
+function showMatch(r){
+ const out=$('#answer');if(!out)return
+ if(r.type==='model'||r.type==='shape'){
+  const f=fish[r.ids[0]],i=r.ids[0]
+  out.innerHTML='<div class=eyebrow>'+(r.type==='shape'?'Similar outline only':'Possible ID · verify the markings')+'</div><h2>'+f.name+'</h2><p>'+f.marks[0]+' · '+f.marks[1]+'</p>'+
+  (r.type==='shape'?'<details open><summary>Check the outline I used</summary><img class=photo src="'+r.trace+'" alt="Detected edge in gold"><p>If the line includes your hand or background, ignore this comparison.</p></details>':'')+
+  (i===0&&snookClosed()?'<p class=notice>Snook season closed here. Release promptly.</p>':i===6?'<p class=notice>Avoid eating barracuda.</p>':'')+
+  btn('Compare photo & rules','detail('+i+')','solid wide','guide')+
+  (r.ids.length>1?'<div class=others>Also compare '+r.ids.slice(1).map(id=>btn(fish[id].name,'detail('+id+')','link')).join('')+'</div>':'')+
+  '<p class=fine>Do not keep or eat a fish based on a suggestion.</p>'
+ }else if(r.type==='other')out.innerHTML='<h2>Possibly '+esc(r.other.toLowerCase())+'</h2><p>Outside the 12 detailed profiles. I can’t verify this fish or its rules.</p>'+link('https://myfwc.com/wildlifehabitats/profiles/','Check FWC profiles')
+ else out.innerHTML='<h2>'+(r.type==='unknown'?'No reliable match':'No clear outline')+'</h2><p>'+(r.type==='unknown'?'The image model couldn’t narrow this down.':'The fish blends into its surroundings.')+' Crop close to the fish, keeping the head and tail in view. You can use this same photo.</p>'
+}
+function localReadout(canvas){
+ const g=canvas.getContext('2d'),frame=g.getImageData(0,0,canvas.width,canvas.height)
+ const p=frame.data
+ let dark=0,bright=0,count=0
+ for(let i=0;i<p.length;i+=20){
+  let l=(p[i]*3+p[i+1]*6+p[i+2])/10
+  if(l<35)dark++
+  if(l>224)bright++
+  count++
+ }
+ let note=dark>count*.55?'Mostly shadow':bright>count*.7?'Mostly bright':'Exposure checked'
+ const node=$('#pixelRead')
+ if(node){
+  const copy=document.createElement('canvas')
+  copy.width=canvas.width;copy.height=canvas.height
+  contrastPixels(p);copy.getContext('2d').putImageData(frame,0,0)
+  node.innerHTML='<details><summary>Photo read · '+canvas.width+' × '+canvas.height+' · '+note+'</summary><img style="width:100%" alt="Contrast adjusted copy" src="'+copy.toDataURL('image/jpeg',.9)+'"><p class=fine>Contrast adjusted on this device. Check the original for markings. This step alone cannot confirm a species.</p></details>'
+ }
+}
+function visionUI(force=false){
+ if(!picture||!shot||!$('#answer'))return
+ stopVision()
+ if(latestImage!==picture){cropBox=null;cacheResult=null;latestImage=picture}
+ if(deepResult&&deepResult.picture!==picture)deepResult=null
+ if($('#pixelRead'))try{localReadout(viewOfPhoto())}catch{$('#pixelRead').textContent='Preview unavailable. Trying identification separately.'}
+ if(remoteEnabled&&!force)return deepResult?reportView():deepHome()
+ if(cacheResult&&!force){showMatch(cacheResult);return}
+ let id=jobNumber
+ const state=$('#scanState')
+ function update(s){if(jobNumber===id)state.innerHTML=s}
+ function finish(r){if(jobNumber!==id)return;clearTimeout(expiry);modelRunning=false;cacheResult=r;showMatch(r);update('')}
+ function fail(reason=''){
+  if(id!==jobNumber)return
+  clearTimeout(expiry);disposeModel()
+  showMatch(localGuess||{type:'missing'})
+  update('<b>Image model unavailable.</b> '+(typeof reason==='string'&&reason?reason:'Check your connection or try another browser.')+' '+btn('Retry photo ID','visionUI(true)','link'))
+ }
+ update('Checking the photo…')
+ requestAnimationFrame(()=>{
+  if(id!==jobNumber)return
+  localGuess=null
+  try{
+   const canvas=viewOfPhoto(),size=320,square=document.createElement('canvas');square.width=square.height=size
+   const g=square.getContext('2d'),s=size/Math.max(canvas.width,canvas.height),w=s*canvas.width,h=s*canvas.height
+   g.fillStyle='#7e837d';g.fillRect(0,0,size,size);g.drawImage(canvas,(size-w)/2,(size-h)/2,w,h)
+   const pixels=g.getImageData(0,0,size,size).data
+   try{localGuess=tracePhoto(canvas)}catch{localGuess=null}
+   if(localGuess)showMatch(localGuess)
+   else $('#answer').innerHTML='<p>Checked '+canvas.width+' × '+canvas.height+' pixels. No clean silhouette. Try a tighter crop with space around the fins.</p>'+btn('Frame the fish','cropPhoto()','outline')
+   if(navigator.onLine===false)return fail('You are offline.')
+   if(!force&&navigator.connection?.saveData){showMatch(localGuess||{type:'missing'});update('Data Saver is on. '+btn('Load image model · 154 MB','visionUI(true)','link'));return}
+   if(!worker){
+    workerUrl=URL.createObjectURL(new Blob(['('+clipRunner.toString()+')()'],{type:'text/javascript'}))
+    worker=new Worker(workerUrl,{type:'module'})
+   }
+   modelRunning=true
+   let progress=-1
+   function loading(s){update('<span>'+s+'</span>'+btn('Stop','cancelID()','link'))}
+   loading('Loading image model…')
+   worker.onerror=fail
+   worker.onmessage=({data:m})=>{
+    if(id!==jobNumber||m.id!==id)return
+    if(m.error)return fail(m.phase==='library'?'Could not load the image reader.':m.phase==='weights'?'The model download or startup failed.':'The model could not process this photo.')
+    if(m.ready){clearTimeout(expiry);expiry=setTimeout(()=>fail('Comparison timed out.'),90000);return loading('Comparing fish in your photo…')}
+    if(m.result)return finish(chooseResult(m.result))
+    if(m.progress!==progress){clearTimeout(expiry);expiry=setTimeout(()=>fail('Download stalled.'),120000);progress=m.progress;loading('Loading image model · '+progress+'%')}
+   }
+   expiry=setTimeout(()=>fail('Model download timed out.'),120000)
+   worker.postMessage({id,labels,pixels,size},[pixels.buffer])
+  }catch{fail()}
+ })
+}
+function cancelID(){
+ stopVision()
+ $('#scanState').innerHTML='Photo ID stopped. '+btn('Retry','visionUI(true)','link')
+ showMatch(localGuess||{type:'missing'})
+}
+let deepJob=null,deepResult=null
+function deepHome(){
+ const s=$('#scanState')
+ s.innerHTML=btn('Identify with OpenAI','askOpenAI()','solid wide')+'<p class=fine>4 image reads · Sends this frame and crops to OpenAI. API charges apply.</p>'+btn('Use device only','visionUI(true)','link')
+}
+function focusRect(l,w,h){
+ const [x,y,r,b]=[l.left,l.top,l.right,l.bottom]
+ if(![x,y,r,b].every(t=>t>=0&&t<=1)||r-x<.035||b-y<.035)return null
+ const left=Math.max(0,x-.05),top=Math.max(0,y-.05)
+ return [left*w,top*h,(Math.min(1,r+.05)-left)*w,(Math.min(1,b+.05)-top)*h].map(Math.round)
+}
+function contrastPixels(p){
+ for(let i=0;i<p.length;i+=4){
+  const l=.2126*p[i]+.7152*p[i+1]+.0722*p[i+2]
+  const delta=12*Math.sin(l*Math.PI/255)+.12*(l-128)
+  for(let j=0;j<3;j++)p[i+j]+=delta
+ }
+ return p
+}
+function evidenceText(d){
+ const v=d.review
+ return [d.rating+' evidence · '+d.model,d.rating==='Inconclusive'?'No verified match':v.common+' ('+v.scientific+')','Image quality: '+d.quality,...d.reads.map((r,i)=>(i?'Crop':'Full frame')+': '+r.common+' / '+r.scientific+' — '+r.traits.join(', ')+'. Hidden: '+r.hidden),'Confirmed: '+v.confirmed.join(' • '),'Conflict: '+v.conflict,'Compare: '+v.lookalike+'. '+v.difference,'Next: '+v.next,'Evidence rating only. Agreement between runs of the same model is not measured accuracy. Never use this to decide harvest or food safety.'].join('\n\n')
+}
+function savedEvidence(){return deepResult?.picture===picture&&deepResult?.data?evidenceText(deepResult.data):''}
+function reportView(){
+ const d=deepResult.data,v=d.review,uncertain=d.rating==='Inconclusive'
+ const i=fish.findIndex(f=>f.scientific.toLowerCase()===v.scientific.trim().toLowerCase())
+ $('#scanState').textContent=''
+ $('#answer').innerHTML='<div class=eyebrow>'+d.rating+' evidence · '+(d.same?'Both reads agree':'No agreement')+'</div><h2>'+(uncertain?'No reliable ID':esc(v.common))+'</h2>'+(!uncertain?'<i>'+esc(v.scientific)+'</i>':'')+
+ '<p>'+v.confirmed.map(esc).join(' • ')+'</p><b>Compare with '+esc(v.lookalike)+'</b><p>'+esc(v.difference)+'</p><p class=notice>'+esc(v.next)+'</p>'+
+ (!uncertain&&i>=0?btn('Compare with guide','detail('+i+')','solid wide'):'')+
+ '<details><summary>Inspect the evidence</summary><img class=photo alt="Unedited crop" src="'+deepResult.raw+'"><img class=photo alt="Contrast adjusted" src="'+deepResult.enhanced+'"><p style="white-space:pre-line">'+esc(evidenceText(d))+'</p></details><p class=fine>Evidence strength, not a probability. Verify before keeping or eating.</p>'+btn('Download report',"download('data:text/plain;charset=utf-8,'+encodeURIComponent(savedEvidence()),'Reelbook-ID.txt')",'link')
+}
+async function askOpenAI(){
+ if(!remoteEnabled||!shot||deepJob)return
+ stopVision()
+ const id=jobNumber,ctrl=deepJob=new AbortController(),state=$('#scanState'),out=$('#answer')
+ function status(n,text){state.innerHTML='<div class=eyebrow>Photo lab · '+n+' / 4</div><h3>'+text+'</h3><progress max=4 value='+parseInt(n)+'></progress>'+btn('Stop','stopVision();deepHome()','link')}
+ async function post(path,obj){
+  const r=await fetch('/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(obj),signal:ctrl.signal})
+  if(!r.ok)throw Error(({401:'Check the API key.',409:'Session expired. Start again.',424:'Check model access.',429:'Check API limits or retry later.',504:'The model timed out.'})[r.status]||'Could not complete the photo read. Check the server and connection.')
+  const a=await r.json();if(jobNumber!==id)throw Error();return a
+ }
+ try{
+  out.innerHTML='';status(1,'Finding the fish')
+  const frame=viewOfPhoto(1600),photo=frame.toDataURL('image/jpeg',.9)
+  const {loc,token}=await post('locate',{photo,habitat:['Unknown','Saltwater','Freshwater'][water]})
+  const box=focusRect(loc,frame.width,frame.height)
+  if(loc.subject!=='one'||!box){deepHome();out.textContent=(loc.subject==='multiple'?'Crop to one fish. ':'No clear single fish. ')+loc.advice;return}
+  const c=document.createElement('canvas');c.width=box[2];c.height=box[3]
+  const g=c.getContext('2d');g.drawImage(frame,...box,0,0,c.width,c.height)
+  const raw=c.toDataURL('image/jpeg',.94),p=g.getImageData(0,0,c.width,c.height)
+  contrastPixels(p.data);g.putImageData(p,0,0)
+  const enhanced=c.toDataURL('image/jpeg',.94)
+  out.innerHTML='<img class=photo src="'+raw+'" alt="Automatic crop"><p class=fine>Automatic crop · Missing fins? Choose Crop & retry.</p>'
+  status('2–3','Reading the full frame and details')
+  await post('inspect',{token,photo,detail:raw,enhanced})
+  status(4,'Checking lookalikes')
+  const data=await post('review',{token,photo,detail:raw})
+  deepResult={picture,raw,enhanced,data};reportView()
+ }catch(e){if(id===jobNumber){deepHome();out.textContent=e.message||'Unable to complete this read.'}}
+ finally{if(deepJob===ctrl)deepJob=null}
+}
+function cropPhoto(){
+ if(deepJob){stopVision();deepHome();$('#answer').textContent='Read stopped.'}
+ pop('<h2>Frame the fish</h2><p>Drag a box around the whole fish. Keep the fins in.</p><canvas id=focusBox aria-label="Select photo area"></canvas><div class="row between">'+btn('Use full image','applyBox(null)')+'<button id=applyCrop class=solid disabled>Try crop</button></div>')
+ let c=$('#focusBox'),g=c.getContext('2d'),k=Math.min(1,900/Math.max(picture.width,picture.height))
+ c.width=Math.round(picture.width*k);c.height=Math.round(picture.height*k)
+ let a=null,rect=null
+ function point(e){let b=c.getBoundingClientRect();return [Math.min(c.width,Math.max(0,(e.clientX-b.left)*c.width/b.width)),Math.min(c.height,Math.max(0,(e.clientY-b.top)*c.height/b.height))]}
+ function redraw(){g.drawImage(picture,0,0,c.width,c.height);if(!rect)return;g.fillStyle='#001923aa';g.fillRect(0,0,c.width,c.height);g.drawImage(picture,...rect.map(n=>n/k),...rect);g.lineWidth=4;g.strokeStyle='#ffbe53';g.strokeRect(...rect)}
+ c.onpointerdown=e=>{a=point(e);c.setPointerCapture(e.pointerId);rect=null;$('#applyCrop').disabled=true;redraw()}
+ c.onpointermove=e=>{if(!a)return;let b=point(e);rect=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1])];redraw();$('#applyCrop').disabled=Math.min(rect[2],rect[3])<24}
+ c.onpointerup=c.onpointercancel=()=>a=null
+ $('#applyCrop').onclick=()=>applyBox(rect.map(n=>n/k));redraw()
+}
+function applyBox(r){modal.close();deepResult=null;cropBox=r;cacheResult=null;identify()}
+
+function exampleReport(){
+ const f=fish[0]
+ pop('<div class=eyebrow>Photo lab / Example only</div><h2>Common Snook</h2><i>'+esc(f.scientific)+'</i><div class=illustrated>'+art(0)+'</div><p class=fine>Illustrated sample. No photo was analyzed.</p><div class=evidenceBand><strong>Tentative</strong>Both reads agree · Partial view</div><h3>Why snook?</h3><p>The lower jaw projects forward. A dark line runs along the side into the tail. The two dorsal fins are separate.</p><h3>What might fool us?</h3><p>Other snook also have that dark line. This angle doesn’t resolve the fin proportions well enough to exclude a fat snook.</p><details><summary>How the rating works</summary><p>Two separate reads of the same photo must agree on the scientific name. A reviewer checks the original for distinct features and contradictions. A poor view or disagreement gives an inconclusive result. Agreement can still be wrong.</p></details><p>Illustration only. Verify species and rules independently.</p>'+btn('Compare to guide','detail(0)','solid wide'))
+}
