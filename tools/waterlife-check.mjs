@@ -3,6 +3,12 @@ import {openBrowser} from './local-browser.mjs'
 for(const width of [360,1000]){
  const b=await openBrowser({width,height:800,reduced:true,rootDir:'dist'});
  try{
+  await b.evaluate('go(1)');await b.until("!!document.querySelector('.bankBar button')");
+  const mapHit=await b.evaluate("(()=>{const button=document.querySelector('.bankBar button'),r=button.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,hit:button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}})()");
+  assert.equal(mapHit.hit,true,'Map zoom control must be above navigation and receive pointer input');
+  await b.send('Input.dispatchMouseEvent',{type:'mousePressed',x:mapHit.x,y:mapHit.y,button:'left',clickCount:1});
+  await b.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:mapHit.x,y:mapHit.y,button:'left',clickCount:1});
+  assert.equal(await b.evaluate("!!Array.from(document.querySelectorAll('.atlasTools button')).find(b=>b.textContent==='Shore insights')"),true);
   await b.evaluate('go(0)');await b.evaluate("Array.from(document.querySelectorAll('button')).find(x=>x.textContent==='Explore all waterlife').click()");
   assert.match(await b.evaluate("document.querySelector('dialog').innerText"),/620 fish checklist entries and 15 wildlife groups/);
   await b.evaluate("const input=document.querySelector('#waterlifeSearch');input.value='lionfish';input.dispatchEvent(new Event('input',{bubbles:true}))");

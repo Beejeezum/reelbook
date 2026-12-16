@@ -221,7 +221,7 @@ function Chart({ids,initial}){
   return ()=>{done=true;clearTimeout(timeout);tiles.remove();tiles.off()}
  },[layer,reload])
  return <MotionConfig reducedMotion="user"><section className="chart">
-  <div className="atlasTools"><div id="layers">{skins.map((label,i)=><button key={label} aria-pressed={layer===i} className={layer===i?'on':''} onClick={()=>skin(i)}>{label}</button>)}</div><button className="tools" onClick={()=>spotTools()}>Filters</button></div>
+  <div className="atlasTools"><div id="layers">{skins.map((label,i)=><button key={label} aria-pressed={layer===i} className={layer===i?'on':''} onClick={()=>skin(i)}>{label}</button>)}</div><button className="tools" onClick={()=>window.openFishingInsights()}>Shore insights</button><button className="tools" onClick={()=>spotTools()}>Filters</button></div>
   <div className="seaMap"><div ref={host} className="seaCanvas" aria-label="Fishing access near Boca Raton"/>
    {!target&&<Zone spot={spot} map={map}/>}<button className="fit" aria-label="Show all places" onClick={fit}>⤢</button>
    {failed&&<div className="fault">Imagery unavailable <button onClick={()=>skin(layer===3?0:3)}>Switch layer</button><button onClick={()=>retry(reload+1)}>Retry</button></div>}

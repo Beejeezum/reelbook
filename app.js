@@ -278,7 +278,7 @@ function atlas(){
  const insightsButton=()=>btn('Shore insights','openFishingInsights()','insightsEntry');
  document.body.className='mapping'
  let ids=visible();if(!ids.includes(active))active=ids[0]
- if(ids.length&&window.coastMap){window.coastMap(ids,active);main.insertAdjacentHTML('afterbegin',insightsButton());return}
+ if(ids.length&&window.coastMap){window.coastMap(ids,active);return}
  main.innerHTML=insightsButton()+`<div class=atlasTools><div id=layers></div>${btn('Filters','spotTools()','tools')}</div>
  ${ids.length?`<div class="split atlas"><div><div id=map></div><div class=sheet><button class=sheetHead onclick="expandBank()"><span><small>${spots[active].water} · ${pinName(active)}</small><strong>${spots[active].name}</strong><span>${spots[active].target} ${gps?' · '+distance(active).toFixed(1)+' mi':''}</span></span>${ic('arrow')}</button>
  <div class=externalMap>${link('https://www.google.com/maps/@?api=1&map_action=map&center='+spots[active].lat+','+spots[active].lng+'&zoom=17&basemap=satellite','Open satellite map')} ${link('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(spots[active].name+' Florida'),'Directions')}</div><div class=sheetActions>${btn('Zoom here','centerBank()','solid')}${btn('List · '+ids.length,'spotList()')}${btn('My gear','tripKit()')}</div></div></div><div id=plan></div></div>`:'<p>No places match. Change the filters to see more.</p>'}`
