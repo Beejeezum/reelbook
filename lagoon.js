@@ -38,6 +38,11 @@ function lagoon(){
  $('#clue').textContent='Tap to explore'
  const canvas=$('#animal'),marks=$('#marks'),shoal=$('#shoal')
  const bg=shoal.getContext('2d')
+ let ocean
+ if(!still){
+  const surface=document.createElement('canvas');surface.id='surface';surface.setAttribute('aria-hidden','true')
+  try{ocean=window.oceanSurface(surface);if(ocean)document.body.prepend(surface)}catch{surface.remove()}
+ }
  const bounds=mount.getBoundingClientRect()
  if(bounds.width<1)return
  let pitch=0,yaw=0,ty=0,tp=0,drag=null,chose=-1,last=0,frame,disposed=false,renderer,mesh,behind=false,elapsed=0
@@ -75,7 +80,8 @@ function lagoon(){
   const light=bg.createLinearGradient(0,0,0,h*.75)
   light.addColorStop(0,'#c2ffef');light.addColorStop(.5,'#6bd1ce83');light.addColorStop(1,'#46caba00')
   bg.fillStyle=light
-  for(let i=0;i<19;i++){
+  ocean?.draw(t)
+  for(let i=0;i<(ocean?0:19);i++){
    const a=i*7.3,x=w*(.62+.34*Math.sin(a)+.04*Math.cos(.43*t+a)),end=x+h*(-.39+.19*Math.sin(a)+.065*Math.sin(t*.32+i))
    const spread=w*(.012+.022*(1+Math.cos(a-t*.48)))
    bg.globalAlpha=.025+.026*(1+Math.sin(t*.68+i))
@@ -198,7 +204,7 @@ function lagoon(){
  }
  function resizeAll(){resize();anchor();wake()}
  window.addEventListener('resize',resizeAll)
- haltLagoon=()=>{disposed=true;cancelAnimationFrame(frame);renderer?.destroy();window.removeEventListener('resize',resizeAll);plate.removeEventListener('load',make);silver.removeEventListener('load',make);silver.removeEventListener('error',make)}
+ haltLagoon=()=>{disposed=true;cancelAnimationFrame(frame);renderer?.destroy();ocean?.destroy();window.removeEventListener('resize',resizeAll);plate.removeEventListener('load',make);silver.removeEventListener('load',make);silver.removeEventListener('error',make)}
  if(n===0&&silver.complete===false){silver.addEventListener('load',make,{once:true});silver.addEventListener('error',make,{once:true})}else if(n===0&&silver.naturalWidth||plate.naturalWidth)make();else plate.addEventListener('load',make,{once:true})
 }
 async function replayCatch(glb,title){

@@ -107,9 +107,8 @@ function showMatch(r){
  if(r.type==='model'){
   const f=fish[r.ids[0]],i=r.ids[0]
   out.innerHTML='<div class=eyebrow>Top match · '+Math.round(r.score*100)+'% model score</div><h2>'+f.name+'</h2>'+
-  '<details class=scoreNote><summary>'+(r.agree?'Full photo and cutout agree':'How to read the score')+'</summary>Relative to 25 labels in the full photo. This is not a probability of correct identification. Other species may be missing.</details>'+
+  catchFacts(i)+'<details class=scoreNote><summary>'+(r.agree?'Full photo and cutout agree':'How to read the score')+'</summary>Relative to 25 labels in the full photo. This is not a probability of correct identification. Other species may be missing.</details>'+
   '<div class=markList><small>Check these marks on your fish</small>'+f.marks.map((m,j)=>'<button onclick="inspectCatch('+i+','+j+')"><b>0'+(j+1)+'</b>'+m+' ↗</button>').join('')+'</div>'+
-  (i===0&&snookClosed()?'<p class=notice>Snook season closed here. Release promptly.</p>':i===6?'<p class=notice>Avoid eating barracuda.</p>':'')+
   btn('Compare photo & rules','detail('+i+')','solid wide','guide')+
   (r.ids.length>1?'<div class=others>Also compare '+r.ids.slice(1).map(id=>btn(fish[id].name,'detail('+id+')','link')).join('')+'</div>':'')+
   '<p class=fine>Do not keep or eat a fish based on a suggestion.</p>'

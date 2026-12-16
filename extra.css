@@ -258,3 +258,30 @@ body.scanning .lightbox:not(:has(.isolated)) .catchImage{animation:studyFrame 4s
 .splitRead small{grid-column:1/-1}
 .splitRead h3{margin:0}
 .folio .card .art canvas,.portrait .art canvas{mix-blend-mode:multiply}
+#surface{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+.rigBook{margin:10px 0 18px;background:#07333c;color:#e3f8ed;border-radius:16px;overflow:hidden;border:0;padding:0}
+.rigBook summary,.rigBook[open] summary{color:#ffda97;font-weight:700;padding:15px 16px;margin:0;cursor:pointer;background:#062c36}
+.rigScene{display:grid;grid-template-columns:106px 1fr;align-items:start;padding:8px 0;background:linear-gradient(145deg,#10505a,#032630)}
+.rigScene svg{width:106px;height:auto;max-width:none}
+.rigScene button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;height:58px;background:none;width:100%;border-radius:0;border:0;border-bottom:1px solid #ffffff20;color:white;padding:0 10px;position:relative}
+.rigScene button:after{content:'+';position:absolute;right:10px;color:#ffda97}
+.rigScene button[aria-expanded=true]{background:#ffffff14;color:#ffda97}
+.rigScene button[aria-expanded=true]:after{content:'−'}
+.rigScene small,.facts small{display:block;font:600 10px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;color:#a4d6d1}
+.rigScene strong{font:650 16px/1.25 system-ui}
+.rigBook output{display:block;padding:14px 16px;font:500 14px/1.4 system-ui;color:#fff5da;scroll-margin-bottom:95px}
+.facts{border:1px solid #cfdad4;border-radius:15px;overflow:hidden;color:#123e43;margin:14px 0;background:#edf3ed;font:500 14px/1.4 system-ui}
+.facts .decision{background:#0c464b;color:white;font-size:16px;padding:12px 14px;display:flex;align-items:center;gap:9px}
+.facts .decision svg{width:21px;height:21px}
+.facts.release .decision{background:#a63423}
+.facts.release{background:#fff1df;border-color:#e2c5ae}
+.facts .limits{display:grid;grid-template-columns:1fr 1fr}
+.facts .limits div,.facts .bag{padding:12px 14px}
+.facts .limits div+div{border-left:1px solid #10302d20}
+.facts .bag{border-top:1px solid #10302d20}
+.facts small{color:#446465;margin-bottom:4px}
+.facts b{font:720 17px/1.15 system-ui;letter-spacing:-.035em;display:block}
+.hazard{color:#a63423}
+.seasonInfo{margin-bottom:12px}
+#answer h2{margin-bottom:8px}
+.inside .fast{background:var(--paper);margin-block:8px}

@@ -38,3 +38,23 @@ test('conflicting views show both candidates without harvest advice',()=>{
  assert.match(out.innerHTML,/Views disagree.*Common Snook.*Snapper/)
  assert.doesNotMatch(out.innerHTML,/season|eating|rules/i)
 })
+test('every species and location has a labeled interactive rig',()=>{
+ const src=readFileSync('field.js','utf8')
+ const c=vm.createContext({})
+ vm.runInContext(src.slice(src.indexOf('const rigDrawings=')),c)
+ const drawings=vm.runInContext('[...fishRigs,...spotRigs].map(key=>rigFigure(key,true))',c)
+ assert.equal(drawings.length,25)
+ for(const d of drawings){
+  assert.match(d,/Main line/)
+  assert.match(d,/explainRig/)
+  assert.match(d,/Bait|Lure/)
+  assert.doesNotMatch(d,/undefined/)
+ }
+})
+test('closed season and Caloosa exceptions override the generic summary',()=>{
+ const app=readFileSync('app.js','utf8'),c=vm.createContext({place:3,ic:()=>'',snookClosed:()=>true})
+ vm.runInContext(readFileSync('fish.js','utf8')+app.slice(app.indexOf('function catchFacts'),app.indexOf('function detail(')),c)
+ for(const i of [0,8])assert.match(c.catchFacts(i),/Release now.*No harvest/s)
+ assert.match(c.catchFacts(10),/8″ total minimum/)
+ assert.match(c.catchFacts(6),/Avoid eating/)
+})

@@ -21,7 +21,7 @@ void main(){
   vec2 axis=normalize(s.zw);
   vec3 pos=vec3(s.x-aPos.z*axis.y,aPos.y,s.y+aPos.z*axis.x);
   vec3 n=vec3(axis.x*aNormal.x-axis.y*aNormal.z,aNormal.y,axis.y*aNormal.x+axis.x*aNormal.z);
-  vSpace=pos;
+  vSpace=rotateScene(pos);
   vNormal=rotateScene(n);
   vRGB=aRGB;
   vec3 q=rotateScene(pos);
@@ -33,19 +33,23 @@ varying mediump vec3 vNormal,vRGB,vSpace;
 uniform float clock;
 void main(){
   vec3 n=normalize(vNormal+vec3(0.,0.,0.0001));
-  vec3 sun=normalize(vec3(-.34,.75,.59));
+  vec3 sun=normalize(vec3(-.34+.18*sin(clock*.78),.75,.59+.1*cos(clock*.6)));
   vec3 view=vec3(0.,0.,1.);
   float diffuse=max(0.,dot(n,sun));
   float light=pow(max(0.,dot(n,normalize(view+sun))),28.);
   float edge=pow(1.-clamp(n.z,0.,1.),3.);
   // Intersect two broad traveling wave fields, anchored to the water rather than screen.
   vec2 p=vSpace.xz*vec2(20.,25.)+vSpace.y*vec2(7.,17.);
-  float t=clock;
+  float t=mod(clock,125.6637)*.9;
   float ripple=sin(p.x+.66*sin(p.y+t)+t)+.65*sin(p.y-.58*sin(p.x-t)+t*.5);
   float band=1.-smoothstep(.03,.46,abs(ripple));
   vec3 color=vRGB*(vec3(.77,.81,.82)+vec3(.34,.32,.26)*diffuse);
   color+=vec3(.94,.81,.46)*light*.21+vec3(.28,.61,.65)*edge*.18;
-  color+=vec3(.73,.97,.92)*(.11*band*diffuse);
+  float pool=sin(12.*vSpace.x+5.*vSpace.y+1.7*sin(t*.6+4.*vSpace.z)+t*.4);
+  float glint=pow(max(0.,dot(n,normalize(view+sun))),65.);
+  color*=.94+.075*pool;
+  color+=vec3(.74,1.,.96)*(.26*band*(.26+.74*diffuse)+.21*glint+.10*edge);
+  color+=vec3(.0,.027,.04)*(1.-diffuse);
   gl_FragColor=vec4(clamp(color,0.,1.),1.);
 }`;
 function segmentBounds(mesh){
@@ -153,3 +157,68 @@ function swimmingFish(canvas,mesh){
 }
 window.swimmingFish=swimmingFish;
 })();
+
+// Refract the underwater photograph through a moving surface. Keep the static
+// CSS photograph behind this layer for low-power and non-WebGL browsers.
+window.oceanSurface=function(canvas){
+ const gl=canvas.getContext('webgl',{alpha:true,antialias:false,depth:false})
+ if(!gl)return
+ const program=gl.createProgram()
+ const add=(type,src)=>{
+  const shader=gl.createShader(type)
+  gl.shaderSource(shader,src);gl.compileShader(shader)
+  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader))
+  gl.attachShader(program,shader);gl.deleteShader(shader)
+ }
+ add(gl.VERTEX_SHADER,'attribute vec2 p; varying vec2 uv; void main(){uv=vec2(p.x,-p.y)*.5+.5;gl_Position=vec4(p,0.,1.);}')
+ add(gl.FRAGMENT_SHADER,`
+ precision highp float;
+ varying vec2 uv;
+ uniform sampler2D sea;
+ uniform vec2 crop;
+ uniform float time;
+ void main(){
+  float t=time*.74;
+  vec2 p=uv*vec2(13.,43.);
+  float m=sin(p.x*1.7+p.y*.52+t)+.54*sin(p.y*2.1-p.x-t*1.3);
+  float n=sin(p.y*.7-p.x*.93+m*.67-t)+.44*cos(p.x*2.6+t*.9);
+  float surf=1.-smoothstep(.02,.41,uv.y);
+  vec2 displace=vec2(n*.007,m*.004)*(.12+surf);
+  vec2 coord=(uv+displace-.5)*crop*.965+.5;
+  vec3 c=texture2D(sea,coord).rgb;
+  float x=(uv.x-.65+uv.y*.48)/(1.+uv.y*1.4);
+  float bend=sin(13.*x+t*.54)*.32+.28*sin(23.*x-t);
+  float glow=.5+.5*sin(34.*x+2.*bend+t*.68);
+  float ray=.5+.5*sin(127.*x+6.*bend-t*.44);
+  float shafts=glow*glow*(.14+.16*ray*ray)+.08*pow(ray,6.);
+  float depth=1.-smoothstep(.04,.73,uv.y);
+  c*=.87+.12*glow*depth;
+  c+=vec3(.65,1.,.92)*shafts*depth*(.64+.22*sin(9.*x+t));
+  c+=vec3(.85,1.,.97)*surf*.21*pow(max(0.,1.-abs(m+n*.64)),5.);
+  c=mix(c,vec3(.003,.084,.13),.14+.77*smoothstep(.33,.88,uv.y)+.45*(1.-smoothstep(.0,.17,uv.y)));
+  gl_FragColor=vec4(c,1.);
+ }`)
+ gl.linkProgram(program)
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('Ocean shader')
+ gl.useProgram(program)
+ const b=gl.createBuffer(),loc=gl.getAttribLocation(program,'p')
+ gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
+ gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0)
+ const tex=gl.createTexture(),pic=new Image(),time=gl.getUniformLocation(program,'time'),crop=gl.getUniformLocation(program,'crop')
+ gl.bindTexture(gl.TEXTURE_2D,tex)
+ for(const wrap of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,wrap,gl.CLAMP_TO_EDGE)
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+ let ready=false,prev=-2
+ pic.onload=()=>{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,pic);ready=true}
+ pic.src='water.png'
+ return {draw(t){
+  if(!ready||t-prev<.032||gl.isContextLost())return
+  prev=t
+  const w=canvas.clientWidth,h=canvas.clientHeight,k=Math.min(1.35,1050/Math.max(w,h))
+  if(!w||!h)return
+  if(canvas.width!==Math.round(w*k)||canvas.height!==Math.round(h*k)){canvas.width=Math.round(w*k);canvas.height=Math.round(h*k)}
+  const r=w/h*pic.height/pic.width
+  gl.viewport(0,0,canvas.width,canvas.height);gl.uniform2f(crop,Math.min(1,r),Math.min(1,1/r))
+  gl.uniform1f(time,t);gl.drawArrays(gl.TRIANGLES,0,3)
+ },destroy(){pic.onload=null;gl.deleteTexture(tex);gl.deleteBuffer(b);gl.deleteProgram(program);canvas.remove()}}
+}

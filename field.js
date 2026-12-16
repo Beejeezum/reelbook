@@ -31,7 +31,7 @@ function tripKit(k=styleChoice){
  let top=recommend(k).slice(0,3)
  pop('<h2>Shore setups</h2><div class="filters tabs">'+filters(kitNames,k,'tripKit')+'</div>'+top.map(({i},j)=>{
   let s=spots[i],alt=k===2&&[0,2,4,8,10].includes(i)||k===1&&[4,8,9,5].includes(i)
-  return '<section class=rigRow><span class=eyebrow>'+(j?'Alternative '+j:'Try first')+'</span><h3>'+s.name+'</h3><p>'+s.target+' · '+(quiet.includes(i)?'Space to explore':'Check for crowds')+'</p><p>'+(alt?s.fallback:s.rig)+'</p>'+btn('See the plan','openPlan('+i+')',j?'outline':'solid','map')+'</section>'
+  return '<section class=rigRow><span class=eyebrow>'+(j?'Alternative '+j:'Try first')+'</span><h3>'+s.name+'</h3><p>'+s.target+' · '+(quiet.includes(i)?'Space to explore':'Check for crowds')+'</p><p>'+(alt?s.fallback:s.rig)+'</p>'+rigFigure(k===2?({0:'jig',2:'plug',4:'surfJig',7:'plug',8:'surfJig',10:'tiny'}[i]||spotRigs[i]):k===1&&i===9?'drop':spotRigs[i],j===0)+btn('See the plan','openPlan('+i+')',j?'outline':'solid','map')+'</section>'
  }).join('')+'<details><summary>Why this order?</summary><p>First we match gear. A spot gets equal credit for room to explore and local fishing evidence. With at least three relevant log entries there, we also factor in the share with bites and the balance of empty versus busy reports. Ties use a preset order. Entries can cover the same trip. These are suggestions, not live odds.</p></details>')
 }
 function openPlan(i){modal.close();spotMode=0;active=i;magnify=0;if(i>10)showPiers=true;panTo=null;go(1);expandBank()}
@@ -181,3 +181,73 @@ function tryMeasure(){
  priorRef=ref;practice=true;ref=0;plane=false;shot=c.toDataURL();picture=c;points=[];lengthIn=null;measure()
 }
 function stopPractice(){if(!practice)return;practice=false;ref=priorRef;shot=null;picture=null;points=[];lengthIn=null}
+
+// Each entry describes the line in order from the reel. Keep the drawing
+// adjacent to the full local setup, which supplies site-specific alternatives.
+const rigDrawings={
+ float:['Float & worm','6 lb mono','', 'Small float','Tiny split shot','#8 hook','Worm piece'],
+ canal:['Float & worm','6–8 lb mono','','Small float','Tiny split shot','#6 hook','Worm piece'],
+ shrimp:['Free drift','10 lb braid','20 lb leader','','','#1 circle','Shrimp'],
+ snook:['Free drift','20 lb braid','30 lb leader','','','2/0 circle','Shrimp'],
+ drop:['Weighted shrimp','10 lb braid','20 lb leader','','⅛ oz sinker','#1 circle','Shrimp'],
+ crab:['Vertical drop','15 lb braid','20 lb leader','','¼ oz sinker','#1 hook','Fiddler crab'],
+ red:['Weighted shrimp','15 lb braid','20 lb leader','','⅛ oz sinker','2/0 circle','Shrimp'],
+ surf:['Surf rig','15 lb braid','20 lb leader','','1 oz pyramid','#1 circle','Sand flea'],
+ trout:['Float & shrimp','10 lb braid','15 lb leader','Float','Split shot','1/0 circle','Shrimp'],
+ shiner:['Live minnow','10 lb mono','','','','#1 circle','Shiner'],
+ large:['Live minnow','10 lb mono','','','','1/0 circle','Shiner'],
+ peacock:['Live minnow','15 lb braid','20 lb leader','','','1/0 circle','Shiner'],
+ spoon:['Silver spoon','20 lb braid','30 lb leader','','','','½ oz spoon'],
+ worm:['Weightless worm','12 lb mono','','','','3/0 offset','5″ soft worm'],
+ jig:['Jig & tail','10 lb mono','','','','','⅛ oz jig'],
+ tiny:['Small jig','6 lb mono','','','','','1/32 oz jig'],
+ surfJig:['Surf jig','15 lb braid','20 lb leader','','','','¼ oz jig'],
+ plug:['Minnow plug','10 lb mono','','','','','Minnow plug'],
+ tube:['Tube lure','30 lb braid','Wire leader','','','','Tube lure']
+}
+const fishRigs=['snook','drop','crab','spoon','surf','red','tube','trout','worm','peacock','float','canal']
+const spotRigs=['shrimp','float','shiner','float','surf','canal','worm','large','surf','spoon','float','shrimp','surf']
+function rigFigure(key,expanded=false){
+ const [title,line,leader,bob,wt,hook,bait]=rigDrawings[key]
+ const parts=[],draw=[],lineColor='#97e7dd',gold='#ffca70'
+ function part(name,value,explain,icon=''){
+  parts.push({name,value,explain,icon})
+ }
+ part('Main line',line,'The line wound around your reel. '+(line.includes('braid')?'Braid is woven from fine fibers.':'Mono means a single strand of nylon.')+' The lb number is its strength rating.')
+ if(bob)part('Float',bob,'Also called a bobber. Clip it above the hook. Slide it up the line to fish deeper. Watch it for a bite.','<path d="M0 -20V20"/><circle r="13" fill="#fff6dc"/><path d="M-13 0a13 13 0 0 1 26 0" fill="#ff795d" stroke="none"/>')
+ const weight=()=>part('Weight',wt,wt.includes('shot')?'A split shot is a tiny slotted weight. Pinch it onto the line above the hook with pliers. It helps the bait sink.':key==='surf'?'Thread a sinker slide on the main line and clip the pyramid to it. Tie the line to a swivel, then attach the leader. Check the rod’s casting weight rating.':'Slide the sinker onto the main line before tying on a swivel. The swivel stops it sliding down to the hook.',wt.includes('shot')?'<circle r="8" fill="#8fa6aa"/><path d="M-6 -4L5 4"/>':'<circle r="4"/><path d="M4 0H13V6M4 6H22L13 23Z" fill="#9badb3"/><path d="M13 7V20"/>')
+ if(wt&&!wt.includes('shot'))weight()
+ if(leader)part('Leader',leader,'The short final piece of line between your main line and the hook or lure. '+(wt&&!wt.includes('shot')?'Join the two lines with a swivel, a small metal connector.':key==='tube'?'Use a ready-made wire trace for toothy fish.':'Join the lines with a line-to-line knot such as a double uni.'),'<circle cy="-6" r="3"/><rect x="-3" y="-3" width="6" height="9" rx="3" fill="#e9b458"/><circle cy="9" r="3"/>')
+ if(wt&&wt.includes('shot'))weight()
+ if(hook)part('Hook',hook,'Tie the end of the '+(leader?'leader':'line')+' to the small eye. '+(hook.includes('circle')?'With a circle hook, reel steadily when the line tightens. Leave the curved point clear.':key==='worm'?'An offset bend grips the nose of the soft worm.':'A higher # number means a smaller hook.'),'<circle r="3.4"/><path d="M0 4V22C0 40 24 37 21 18L15 21" stroke-width="3"/>')
+ const icons={
+ 'Shrimp':'<path d="M-18 -9Q12 -21 12 2Q12 14 -2 11Q12 4 -17 -2L-24 3L-22 -12Z" fill="#ff987f"/><path d="M-10 -10L-9 -4M-3 -11L-2 -4M4 -9L3 -3M5 3Q-10 16 -22 12"/>',
+ 'Shiner':'<path d="M-20 0L-28 -8V8Z M-20 0Q0 -18 22 0Q0 18 -20 0Z" fill="#b5dbca"/><circle cx="13" cy="-2" r="2" fill="#022932"/>',
+ 'Sand flea':'<ellipse rx="13" ry="9" fill="#efbd88"/><path d="M-9 5L-12 11M-3 7L-5 13M4 7L3 12M9 6L14 9"/>',
+ 'Fiddler crab':'<ellipse rx="12" ry="8" fill="#ef8c66"/><path d="M-9 0L-19 -8L-21 -15L-14 -11M8 0L17 -7L19 -13M-6 4L-14 10M6 4L14 10"/>',
+ '½ oz spoon':'<path d="M0 -20Q-20 7 0 13Q20 7 0 -20Z" fill="#afc7cd"/><path d="M0 13V22Q-9 24 -7 17M0 22Q9 24 7 17"/>',
+ '⅛ oz jig':'<circle r="7" fill="#ffd35d"/><path d="M5 0H29L33 7V-7L29 0" stroke-width="5"/>',
+ 'Tube lure':'<path d="M0 -22V10" stroke="#a5d864" stroke-width="8"/><path d="M0 10V22Q10 24 9 14"/>'
+ }
+ part(hook?'Bait':'Lure',bait,hook?(key==='worm'?'Thread the soft plastic onto the offset hook, then rest its point just under the skin.':'Place the bait on the hook, leaving the point exposed. The drawing separates the two so you can see both.'):'Tie this directly to the end of your line or leader. The lure carries its own hook and weight.',(bait.includes('jig')?icons['⅛ oz jig']:bait==='Minnow plug'?icons.Shiner:icons[bait])||'<path d="M-18 6C-23 -17 2 -10 1 1S22 13 21 -7" stroke="#f6977d" stroke-width="7"/>')
+ const rows=parts.map(({name,value,explain,icon},i)=>{
+  const y=30+i*58,l=parts.findIndex(p=>p.name==='Leader')
+  if(i<parts.length-1||!hook){
+   const end=i===parts.length-1?y-12:y
+   draw.push('<path d="M45 '+(i?y-58:2)+'V'+end+'" stroke="'+(l>=0&&i>l?gold:lineColor)+'" stroke-width="2.5"/>')
+  }
+  return '<button type="button" aria-expanded="false" onclick="explainRig(this)"><small>'+name+'</small><strong>'+value+'</strong></button><span hidden>'+explain+'</span>'
+ })
+ const image=parts.map(({icon},i)=>'<g transform="translate(45 '+(30+58*i)+')"><path d="M31 0H59" stroke="#81b2b6" stroke-dasharray="2 4"/>'+icon+'</g>').join('')
+ return '<details class=rigBook '+(expanded?'open':'')+'><summary>Rig diagram · '+title+'</summary><div class=rigScene><svg aria-hidden="true" width="106" height="'+(parts.length*58)+'" stroke="#f9f1da" stroke-width="1.7" stroke-linecap="round" fill="none">'+draw.join('')+image+'</svg><div>'+rows.join('')+'</div></div><output>Tap any part for help · Not to scale</output></details>'
+}
+
+function explainRig(button){
+ const figure=button.closest('.rigBook')
+ const active=button.getAttribute('aria-expanded')==='true'
+ figure.querySelectorAll('button').forEach(b=>b.setAttribute('aria-expanded','false'))
+ button.setAttribute('aria-expanded',String(!active))
+ const output=figure.querySelector('output')
+ output.textContent=active?'Tap any part for help · Not to scale':button.nextElementSibling.textContent
+ output.scrollIntoView({block:'nearest'})
+}

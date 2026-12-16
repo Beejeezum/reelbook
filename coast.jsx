@@ -58,7 +58,7 @@ function Zone({map,spot}){
    if(pending.current!==ctrl)return
    if(!local.length){show(reason+' · No guide sites here');return}
    const near=local.sort((a,b)=>m.distance([a.lat,a.lng],m.getCenter())-m.distance([b.lat,b.lng],m.getCenter()))[0]
-   show(reason+' · Guide #'+(spots.indexOf(near)+1)+' '+near.name)
+   show(reason+' · '+near.name)
    pins.current=L.featureGroup(local.map(s=>L.circleMarker([s.lat,s.lng],{radius:22,color:'#ffd273',weight:3,interactive:false}))).addTo(m)
   }
   const timer=setTimeout(()=>ctrl.abort(),15000)
@@ -106,6 +106,31 @@ function LightWindow({spot}){
   <span>{now>=set?'Tomorrow · ':''}Low light {hm(start)} – {hm(start+3600000)} ET</span><b>{fieldWeather.station(spot)?'Wind & tide':'Weather'} ↗</b>
  </button>
 }
+// FWC fish-attractor coordinates, page 7. Habitat markers are never
+// used as road destinations or substitutes for public shore access.
+const habitat=[
+ [2,'Lake Ida',[[26.48837,-80.08116],[26.48711,-80.08109],[26.48070,-80.08260],[26.47763,-80.08511],[26.47609,-80.08498]]],
+ [10,'Lake Osborne',[[26.61605,-80.07552],[26.61427,-80.07301],[26.61175,-80.07836],[26.61120,-80.07708],[26.60779,-80.07895],[26.60126,-80.07391],[26.60056,-80.07743],[26.59544,-80.07933],[26.58877,-80.07946]]],
+ [3,'Caloosa',[[26.499169,-80.080867]]]
+]
+function addHabitat(m,ids){
+ const layer=L.layerGroup()
+ for(const [owner,lake,points] of habitat){
+  if(!ids.includes(owner))continue
+  for(const coords of points){
+   const label='FWC fish attractor · '+lake
+   L.marker(coords,{title:label,zIndexOffset:-100,icon:L.divIcon({className:'habitat',html:'<span></span>',iconSize:[40,40]})})
+    .bindPopup('<strong>'+label+'</strong><p>Submerged habitat. Shore access and current condition unverified.</p>'+coords.join(', ')+'<br><a target="_blank" rel="noreferrer" href="https://myfwc.com/media/3647/fw-fishattractorlist.pdf#page=7">FWC coordinates ↗</a>').addTo(layer)
+  }
+ }
+ function update(){if(m.getZoom()>=14)layer.addTo(m);else layer.remove()}
+ m.on('zoomend',update);update()
+}
+function symbol(i){
+ const type=fieldTactics[i][1]
+ const paths={pier:'M3 5h18M5 5v10M12 5v10M19 5v10M2 19q3-3 6 0t6 0t7 0',surf:'M2 13Q8 2 17 6Q10 6 14 12T22 13M2 18q3-3 6 0t6 0t7 0',bank:'M2 11h9L7 4zM6 11v4M14 14q2-5 7-6M2 19q3-3 6 0t6 0t7 0',seawall:'M3 4h9v11M3 9h9M3 14h9M2 19q3-3 6 0t6 0t7 0',ramp:'M3 4v8l9 4 9-4V4M3 19q3-3 6 0t6 0t7 0'}
+ return '<b><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="'+(i===11?paths.ramp:paths[type]||paths.bank)+'"/></svg></b>'
+}
 function Chart({ids,initial}){
  const host=useRef(),map=useRef(),markers=useRef({}),[selected,pick]=useState(initial),[layer,skin]=useState(lastLayer),[failed,error]=useState(false),[reload,retry]=useState(0)
  const spot=spots[selected],point=i=>[spots[i].lat,spots[i].lng]
@@ -117,12 +142,12 @@ function Chart({ids,initial}){
   m.attributionControl.setPrefix(false)
   const group=L.markerClusterGroup({maxClusterRadius:38,showCoverageOnHover:false,disableClusteringAtZoom:16,iconCreateFunction:c=>L.divIcon({className:'school',html:'<b>'+c.getChildCount()+'</b>',iconSize:[44,44]})})
   ids.forEach(i=>{
-    const marker=L.marker(point(i),{title:spots[i].name,alt:spots[i].name,icon:L.divIcon({className:'buoy',html:'<b>'+(i+1)+'</b>',iconSize:[44,44]})})
+    const marker=L.marker(point(i),{title:spots[i].name,alt:spots[i].name,icon:L.divIcon({className:'buoy',html:symbol(i),iconSize:[44,50],iconAnchor:[22,49]})})
     markers.current[i]=marker
-    marker.on('click',()=>{choose(i);m.panTo(point(i))})
+    marker.on('click',()=>{choose(i);focus(i)})
     group.addLayer(marker)
   })
-  m.addLayer(group);fit()
+  m.addLayer(group);fit();addHabitat(m,ids)
   if(gps)L.circleMarker([gps.latitude,gps.longitude],{radius:7,weight:3,color:'#fff',fillColor:'#1280ff',fillOpacity:1}).addTo(m)
   L.control.scale({imperial:true,metric:false}).addTo(m)
   L.control.zoom({position:'topright'}).addTo(m)
@@ -151,9 +176,10 @@ function Chart({ids,initial}){
    {failed&&<div className="fault">Imagery unavailable <button onClick={()=>skin(layer===3?0:3)}>Switch layer</button><button onClick={()=>retry(reload+1)}>Retry</button></div>}
   </div>
   <motion.div className="bank" key={selected} initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} transition={{duration:.2}}>
-   <button className="bankName" onClick={expandBank}><span><small>№ {String(selected+1).padStart(2,'0')} · {spot.water} · Approx. park pin</small><strong>{spot.name}</strong><em>{spot.target} {gps?' · '+distance(selected).toFixed(1)+' mi':''}</em></span><b>↗</b></button>
+   <button className="bankName" onClick={expandBank}><span><small>{spot.water} · {pinName(selected)}</small><strong>{spot.name}</strong><em>{spot.target} {gps?' · '+distance(selected).toFixed(1)+' mi':''}</em></span><b>↗</b></button>
+   {habitat.some(h=>h[0]===selected)&&<button className="findHabitat" onClick={()=>map.current.fitBounds([point(selected),...habitat.find(h=>h[0]===selected)[2]],{padding:[40,55],maxZoom:16})}>◎ Show FWC fish attractors</button>}
    <LightWindow spot={spot}/>
-   <div className="bankBar"><button onClick={()=>focus(selected)}>Zoom in</button><button onClick={()=>spotList()}>All {ids.length}</button><button onClick={()=>tripKit()}>Gear</button><a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(spot.name+' Florida')}>Directions</a></div>
+   <div className="bankBar"><button onClick={()=>focus(selected)}>Zoom in</button><button onClick={()=>spotList()}>All {ids.length}</button><button onClick={()=>pop('<h2>'+esc(spot.name)+'</h2>'+rigFigure(spotRigs[selected],true)+'<p>'+esc(spot.rig)+'</p><details><summary>What else works</summary>'+esc(spot.fallback)+'</details>'+btn('Browse other setups','tripKit()','link'))}>Gear</button><a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(spot.name+' Florida')}>Directions</a></div>
   </motion.div>
  </section></MotionConfig>
 }

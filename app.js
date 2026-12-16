@@ -40,15 +40,26 @@ const fma='https://myfwc.com/fishing/freshwater/regulations/fish-management-area
 function snookClosed(){let d=new Date().toLocaleDateString('en-US',{timeZone:'America/New_York'}).split('/').map(Number);return d[0]===1||d[0]===12&&d[1]>=15||d[0]>=6&&d[0]<=8}
 function model(i){pop('<h2>'+fish[i].name+'</h2><p class=sub>Illustrated 3D study · Drag to rotate</p><div id=guide3d></div><p>Built from a painted profile with estimated width. Use photos and written marks for identification.</p>'+btn('Back to species','detail('+i+')','solid'));let canvas=document.createElement('canvas');let rect=rects[i];canvas.width=rect[2];canvas.height=rect[3];canvas.getContext('2d').drawImage(plate,...rect,0,0,canvas.width,canvas.height);guideModel($('#guide3d'),canvas,[.13,.16,.15,.14,.12,.16,.11,.14,.18,.17,.14,.15][i])}
 function jumpDetail(k){let target=$('#section'+k);if(target)modal.scrollTop+=target.getBoundingClientRect().top-modal.getBoundingClientRect().top-72}
-function detail(i){let f=fish[i],ph=photos[i],warning=i===0&&snookClosed()?'Closed today in Southeast Florida. Release immediately.':i===6?'Avoid eating barracuda. Cooking does not destroy ciguatoxin.':i===8?'At Caloosa Park, release all black bass immediately.':i===10?'Caloosa Park exception • Release under 8″ total. Panfish limit 20.':''
-pop(`<div class=portrait>${art(i)}<h2>${f.name}</h2></div><div class=sub><i>${f.scientific}</i> · ${f.water}</div>${warning?'<div class=notice><b>'+warning+'</b></div>':''}
+function catchFacts(i){
+ const f=fish[i],cal=place===3,closed=i===0&&snookClosed(),release=closed||cal&&i===8
+ const size=cal&&i===10?'8″ total minimum':f.size
+ const status=closed?'Release now · Season closed':release?'Release now · Caloosa Park':i>=8?'Check lake rules':'Verify before keeping'
+ const food=i===6?'Avoid eating':i>=8?'Check lake advisory':'Check meal limits'
+ const area=i>=8?(cal?'Caloosa Park':'Florida freshwater'):'SE Florida · State waters'
+ return `<section class="facts ${release?'release':''}">
+ <div class=decision>${ic(release?'x':'ruler')}<strong>${status}</strong></div>
+ <div class=limits><div><small>${closed?'In season':'Length'}</small><b>${size}</b></div><div><small>Food</small><b class="${i===6?'hazard':''}">${food}</b></div></div>
+ <div class=bag><small>${area} · Daily limit</small>${release?'No harvest':f.bag}</div></section>`
+}
+function detail(i){let f=fish[i],ph=photos[i]
+pop(`<div class=portrait>${art(i)}<h2>${f.name}</h2></div><div class=sub><i>${f.scientific}</i> · ${f.water}</div>
 <div class=fast>${['Rules','Markings','Food','Tackle'].map((t,k)=>btn(t,'jumpDetail('+k+')','')).join('')}</div>
-<div id=section0 class=soft><b>${f.size}</b> · ${f.bag}<br>${f.season}</div><div class="row wrap">${btn('Measure','choose('+i+',3)','solid','ruler')}${btn('Log catch','assignFish('+i+');entry()','outline','plus')}</div>
+<div id=section0>${catchFacts(i)}<details class=seasonInfo><summary>Season & exceptions</summary>${f.season} ${f.bag} ${link(f.source,'FWC rules')}</details></div><div class="row wrap">${btn('Measure','choose('+i+',3)','solid','ruler')}${btn('Log catch','assignFish('+i+');entry()','outline','plus')}</div>
 ${window.guideModel&&plate.naturalWidth?btn('Explore in 3D','model('+i+')','link'):''}<div id=section1 class=eyebrow>Check all three marks</div><ul>${f.marks.map(m=>'<li>'+m+'</li>').join('')}</ul>
 ${shot&&page===2?'<img class=photo src="'+shot+'" alt="Your catch">':''}<img class=photo src="${ph[0]}" referrerpolicy=no-referrer alt="${f.name} reference photo" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false;drawFish()"><div hidden>${art(i)}<small>Illustration only. Open the source for a reference photo.</small></div><small>${link(ph[1]||ph[0],'Photo source & credit')} ${ph[2]?link(ph[2],'FWC identification'):''}</small>
 ${compareMarks(i)}<div class=eyebrow>How to measure</div>${f.measure} ${link(f.measureSource,"FWC method")}<div class=eyebrow>Can I keep it?</div>Confirm the ID, size on a real ruler, location, season, license and current bag limits. If unsure, release promptly. ${link(f.source,'FWC rules')} ${i>=8?link(fma,'Local exceptions'):''}
 <div id=section2 class=eyebrow>Can I eat it?</div>${i>=8&&place>=0&&![2,10].includes(place)?'<div class=notice>There’s no verified meal limit here for '+spots[place].name+'. Do not apply another lake’s limit.</div>':''}${f.food} ${f.foodSource?link(f.foodSource,"CDC guidance"):""}<div class=notice>Meal limits use a 180 lb adult and 6 oz cooked or 8 oz raw per meal. Check the exact waterbody and guidance for children or pregnancy. Combine meals using the strictest limit. Cooking does not remove mercury. See Table 2 for smaller portions. Avoid fish from active blooms or posted closures. ${link(f.advisory,'Florida Health guide')}</div>
-<div id=section3 class=eyebrow>Starter rig</div><p>${f.rig}</p>${btn('Back','modal.close()','outline')}`)}
+<div id=section3 class=eyebrow>Starter rig</div>${rigFigure(fishRigs[i],true)}<p>${f.rig}</p>${btn('Back','modal.close()','outline')}`)}
 function choose(i,p){assignFish(i);go(p)}
 const fork=i=>i===4||i===6
 function assignFish(i){if(fork(i)!==fork(current)){methodChanged=true;points=points.slice(0,plane?4:2);lengthIn=null}current=i}
@@ -167,7 +178,34 @@ function getModel(i){let u=URL.createObjectURL(logs[i].scan.glb);download(u,'Ree
 async function removeEntry(i){if(!confirm('Delete this entry and its local photo?'))return;if(logs[i].id===editingLog)clearDraft();await access('delete',logs[i].id);await refresh();go(4)}
 function exportLog(){let rows=[['Date','Result','Species','Place','Anglers','Ruler inches','Estimate inches','Notes'],...logs.map(l=>[l.date,outcomes[l.result],fish[l.species]?.name,spots[l.spot]?.name,crowds[l.crowd],l.inches,l.estimate,l.note])];let url=URL.createObjectURL(new Blob([rows.map(r=>r.map(c=>'"'+String(c??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\n')],{type:'text/csv'}));download(url,'reelbook.csv');setTimeout(()=>URL.revokeObjectURL(url),3000)}
 spots.splice(6,0,...scout)
-let spotMode=0,active=0,magnify=0,showPiers=false
+// Visual estimates from USGS ImageryOnly, December 2026 review. These
+// locate physical features only. Posted restrictions govern access.
+const shorePoints=[
+ [26.36275,-80.07130,'West seawall'],
+ [26.37330,-80.23723,'Bank south of ramp'],
+ [26.48112,-80.08261,'West shore structure'],
+ [26.49831,-80.08128,'Lake west bank'],
+ [26.33438,-80.07226,'Sand south of jetty'],
+ null,null,[26.45801,-80.21839,'Lakeside path'],
+ [26.53323,-80.04626,'Beach crossover'],
+ [26.50489,-80.05132,'Park beach edge'],
+ [26.61610,-80.07688,'North bank'],
+ [26.36686,-80.07568,'Kayak launch','https://publicaccessoutdoors.com/state/fl/ramp/fl-pb00070aa'],
+ [26.316425,-80.075506,'Pier entrance','https://www.saltchef.com/catch_fish/FL/Broward/fishing_piers.html']
+]
+shorePoints.forEach((p,i)=>{
+ if(!p)return
+ const [lat,lng,pin,origin]=p,s=spots[i]
+ Object.assign(s,{lat,lng,pin,origin})
+ s.access=s.access.replace(/The pin is near the Sunset Lake ramp\.|Pin near (?:the front of the park|public boat ramp|boat ramp)\./g,'')
+})
+function pinName(i){const s=spots[i];return s.pin?(s.origin?'':'Est. ')+s.pin:'Approx. park area'}
+function pinGuide(i){
+ const s=spots[i]
+ return '<div class="pinGuide"><strong>'+pinName(i)+'</strong><br>'+(!s.pin?'Find a permitted bank on site.':i===11?'Launch only. Follow park signs to the fishing pier.':(s.origin?'Listed landmark':'USGS aerial estimate')+' · Check posted access.')+
+ (s.pin?'<br>'+link('https://www.google.com/maps/search/?api=1&query='+s.lat+','+s.lng,'View '+s.lat.toFixed(5)+', '+s.lng.toFixed(5)):'')+(s.origin?' · '+link(s.origin,'Source'):'')+'</div>'
+}
+let spotMode=0,active=0,magnify=0,showPiers=true
 const targetIDs=[1,10,9,10,4,-1,8,9,4,3,10,1,4],quiet=[1,6,8,10],known=[2,3,6,7,10]
 const explanations=[
 ['An easy-to-reach seawall can concentrate anglers. A parent on r/BocaRaton mentioned busy weekends. Try opening time midweek.','The city lists fishing here. The shadow and current seam are a habitat hypothesis. Check for boardwalk work.'],
@@ -187,12 +225,12 @@ function atlas(){
  let ids=visible();if(!ids.includes(active))active=ids[0]
  if(ids.length&&window.coastMap)return window.coastMap(ids,active)
  main.innerHTML=`<div class=atlasTools><div id=layers></div>${btn('Filters','spotTools()','tools')}</div>
- ${ids.length?`<div class="split atlas"><div><div id=map></div><div class=sheet><button class=sheetHead onclick="expandBank()"><span><small>${active+1} / ${spots[active].water} · Approx. park pin</small><strong>${spots[active].name}</strong><span>${spots[active].target} ${gps?' · '+distance(active).toFixed(1)+' mi':''}</span></span>${ic('arrow')}</button>
+ ${ids.length?`<div class="split atlas"><div><div id=map></div><div class=sheet><button class=sheetHead onclick="expandBank()"><span><small>${spots[active].water} · ${pinName(active)}</small><strong>${spots[active].name}</strong><span>${spots[active].target} ${gps?' · '+distance(active).toFixed(1)+' mi':''}</span></span>${ic('arrow')}</button>
  <div class=externalMap>${link('https://www.google.com/maps/@?api=1&map_action=map&center='+spots[active].lat+','+spots[active].lng+'&zoom=17&basemap=satellite','Open satellite map')} ${link('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(spots[active].name+' Florida'),'Directions')}</div><div class=sheetActions>${btn('Zoom here','centerBank()','solid')}${btn('List · '+ids.length,'spotList()')}${btn('My gear','tripKit()')}</div></div></div><div id=plan></div></div>`:'<p>No places match. Change the filters to see more.</p>'}`
  if(ids.length){drawMap();plan()}
 }
 function expandBank(){if(innerWidth<951){document.body.className='mapping expandedPlan';$('#plan').scrollTop=0}else $('#plan').scrollIntoView({block:'nearest'})}
-function spotList(){pop('<h2>Shore guide</h2>'+btn('Nearest to me','modal.close();getGPS()','outline','pin')+visible().map(i=>`<button class=place onclick="modal.close();selectSpot(${i});centerBank()"><b>${i+1}</b><span>${spots[i].name}<br><small>${gps?distance(i).toFixed(1)+' mi · ':''}${spots[i].target} · ${spots[i].water}</small></span>${ic('arrow')}</button>`).join(''))}
+function spotList(){pop('<h2>Shore guide</h2>'+btn('Nearest to me','modal.close();getGPS()','outline','pin')+visible().map(i=>`<button class=place onclick="modal.close();selectSpot(${i});centerBank()">${ic('pin')}<span>${spots[i].name}<br><small>${gps?distance(i).toFixed(1)+' mi · ':''}${spots[i].target} · ${spots[i].water}</small></span>${ic('arrow')}</button>`).join(''))}
 function spotTools(){pop('<h2>Where to fish</h2><div class="filters wrap">'+filters(['All spots','Room to roam','Local evidence','Freshwater','Saltwater','Visited'],spotMode,'spotFilter')+'</div><label><input type=checkbox onchange="showPiers=this.checked;modal.close();atlas()" '+(showPiers?'checked':'')+'> Include piers</label><div class="row wrap">'+btn('Scout report','intel()')+btn('Near me','modal.close();getGPS()')+'</div><p>Room to roam estimates space from park layout, not live crowds. Local evidence includes agency data or angler reports. Pins are approximate park locations. Check public boundaries and signs.</p><p>Satellite is a 2024 Sentinel composite. Aerial offers closer detail. Neither shows current water or access.</p>')}
 function selectSpot(i){active=i;if(magnify)panTo=spots[i];atlas()}
 let mapType=0,panTo=null
@@ -232,7 +270,7 @@ function drawMap(){
   if(j>=180)continue
   used.push([x,y])
   if(j)html+='<i class=leader style="left:'+a+'px;top:'+b+'px;width:'+dist([a,b],[x,y])+'px;transform:rotate('+Math.atan2(y-b,x-a)+'rad)"></i>'
-  html+='<button class="pin '+(active===i?'on':'')+'" style="left:'+x+'px;top:'+y+'px" aria-label="'+s.name+'" onclick="selectSpot('+i+')">'+(i+1)+'</button>'
+  html+='<button class="pin '+(active===i?'on':'')+'" style="left:'+x+'px;top:'+y+'px" aria-label="'+s.name+'" onclick="selectSpot('+i+')">'+ic('pin')+'</button>'
  }
  const credit=mapType===1?'<a href="https://maps.eox.at/" target="_blank">EOX</a> · <a href="https://cloudless.eox.at/#license" target="_blank">Modified Copernicus Sentinel 2024</a>':'<a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank">USGS · The National Map</a>'
  const mpp=156543.03392*Math.cos(center.lat*Math.PI/180)/n
@@ -248,16 +286,16 @@ function drawMap(){
  el.onpointercancel=()=>{drag=null;drawMap()}
 }
 window.addEventListener('resize',()=>{if(page===1&&!window.coastMap)drawMap()})
-function plan(){let i=active,s=spots[i],v=visits(i),a=v.filter(l=>l.crowd>=0),t=targetIDs[i],e=explanations[i]||[];$('#plan').innerHTML=`<section class=panel style="margin:0"><button class=backMap onclick="document.body.classList.remove('expandedPlan')">↓ Back to map</button><div class=tag style="color:#207265">Spot ${i+1} · ${s.water}</div><h2 style="margin:8px 0">${s.name}</h2>${t>=0?btn(s.target,'detail('+t+')','link','guide'):s.target}
+function plan(){let i=active,s=spots[i],v=visits(i),a=v.filter(l=>l.crowd>=0),t=targetIDs[i],e=explanations[i]||[];$('#plan').innerHTML=`<section class=panel style="margin:0"><button class=backMap onclick="document.body.classList.remove('expandedPlan')">↓ Back to map</button><div class=tag style="color:#207265">${s.water} · ${s.pin||"Park area"}</div><h2 style="margin:8px 0">${s.name}</h2>${t>=0?btn(s.target,'detail('+t+')','link','guide'):s.target}
 <div class="row wrap">${btn('Fish here','startHere('+i+')','solid','cam')}${btn('Log visit','entry(true,null,'+i+')','outline','plus')}${link('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(s.name+' Florida'),'Directions')} ${link('https://www.google.com/maps/@?api=1&map_action=map&center='+s.lat+','+s.lng+'&zoom=17&basemap=satellite','Satellite')}</div>
-<div id=conditions></div><div class=eyebrow>First cast</div>${s.where}
-<div class=soft><strong>Ideal setup</strong><p>${s.rig}</p><strong>What else works</strong><div>${s.fallback}</div></div>
-${scoutTools(i)}<div class=eyebrow>Access & rules</div>${s.access}
+${pinGuide(i)}<div id=conditions></div><div class=eyebrow>First cast</div>${s.where}
+<div class=eyebrow>Setup</div><p>${s.rig}</p>${rigFigure(spotRigs[i])}<details><summary>What else works</summary>${s.fallback}</details>
+<div class=eyebrow>Access & rules</div>${s.access}<details><summary>Local evidence & reports</summary>${scoutTools(i)}
 <div class=eyebrow>Pressure estimate · unverified</div>${s.pressure||e[0]||'Pier access concentrates anglers. Check for open space first.'}
 <div class=eyebrow>Evidence</div>${s.evidence||e[1]||'Public pier listing. The tactic is a suggestion.'}<p>${link(s.source,'Access')} &nbsp; ${s.report?link(s.report,'Further reading'):''}</p>
-${v.length?'<div class=soft><b>Your observations</b><br>'+v.length+' entries · '+v.filter(l=>l.result===0).length+' catch entries · '+a.filter(l=>!l.crowd).length+' of '+a.length+' crowd reports with nobody else nearby</div>':''}
+</details>${v.length?'<div class=soft><b>Your observations</b><br>'+v.length+' entries · '+v.filter(l=>l.result===0).length+' catch entries · '+a.filter(l=>!l.crowd).length+' of '+a.length+' crowd reports with nobody else nearby</div>':''}
 ${s.water==='Saltwater'?link('https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=8722816','NOAA Lake Boca tide reference'):'Stay back from edges and wildlife. Never feed alligators.'}
-${btn('Back to spots',"document.querySelector('#map').scrollIntoView()",'link','map')}</section>`;if(window.conditions)conditions($('#conditions'),s)}
+${btn('Back to spots',"document.body.classList.remove('expandedPlan');document.querySelector('#chartHost,#map')?.scrollIntoView()",'link','map')}</section>`;if(window.conditions)conditions($('#conditions'),s)}
 go(2);refresh().then(()=>{if(page===4)journal()})
 if(location.protocol==='https:'&&'serviceWorker' in navigator){
  navigator.serviceWorker.register('./offline.js').catch(()=>{})

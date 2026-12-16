@@ -55,3 +55,11 @@ body.scanning #scanState:before{content:"";position:absolute;left:16px;top:23px;
 .bankBar>*{flex:1}
 @media(max-width:420px){.bankBar button,.bankBar a{padding:0 4px;font-size:13px}.zone button{padding-inline:8px}.windowTime{font-size:12px}}
 @media(max-height:740px){.bankName strong{font-size:22px}.bank{padding-block:6px}.windowTime,.bankBar{margin-top:4px}}
+.chart .buoy b,.chart .buoy.chosen b{width:36px;height:36px;border-radius:50% 50% 50% 3px;transform:rotate(-45deg);border:2px solid white;margin-top:-11px;box-shadow:-3px 4px 10px #001a2680}
+.chart .buoy.chosen b{border-color:#052834;box-shadow:0 0 0 3px #ffce7455}
+.buoy b svg{transform:rotate(45deg);width:21px;height:21px}
+.habitat{display:grid!important;place-items:center}
+.habitat span{width:17px;height:17px;border:3px solid #072934;background:#63ffee;border-radius:100%;box-shadow:0 0 0 2px #aafff6,0 0 0 7px #34ffef40}
+.bank .findHabitat{background:none;color:#006b65;padding:0;min-height:42px;font-size:14px}
+.bank:has(.findHabitat) .windowTime{margin-top:0}
+.pinGuide{border-left:3px solid #12645d;padding-left:12px;margin:12px 0;font-size:14px}
