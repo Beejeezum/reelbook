@@ -80,17 +80,15 @@ function pickResult(rows){
  let ids=sorted.filter(r=>r.id<12&&r.score>=lead.score*.31).slice(0,3).map(r=>r.id)
  return {type:'model',ids}
 }
-function chooseResult(rows){
- let result=pickResult(rows)
- if(result.type==='unknown'&&localGuess&&rows[0]&&labels.indexOf(rows[0].label)<22)return localGuess
- return result
-}
 function showMatch(r){
  const out=$('#answer');if(!out)return
- if(r.type==='model'||r.type==='shape'){
+ if(r.type==='shape'){
+  out.innerHTML='<h2>Outline only</h2><p>A silhouette cannot confirm a species. Compare the markings or retry with a clearer side view.</p>'+btn('Compare markings','manualID()','solid wide')+'<details><summary>Inspect outline</summary><img class=photo src="'+r.trace+'" alt="Detected edge in gold"></details>'
+  return
+ }
+ if(r.type==='model'){
   const f=fish[r.ids[0]],i=r.ids[0]
-  out.innerHTML='<div class=eyebrow>'+(r.type==='shape'?'Similar outline only':'Possible ID · verify the markings')+'</div><h2>'+f.name+'</h2><p>'+f.marks[0]+' · '+f.marks[1]+'</p>'+
-  (r.type==='shape'?'<details open><summary>Check the outline I used</summary><img class=photo src="'+r.trace+'" alt="Detected edge in gold"><p>If the line includes your hand or background, ignore this comparison.</p></details>':'')+
+  out.innerHTML='<div class=eyebrow>Possible ID · verify the markings</div><h2>'+f.name+'</h2><p>'+f.marks[0]+' · '+f.marks[1]+'</p>'+
   (i===0&&snookClosed()?'<p class=notice>Snook season closed here. Release promptly.</p>':i===6?'<p class=notice>Avoid eating barracuda.</p>':'')+
   btn('Compare photo & rules','detail('+i+')','solid wide','guide')+
   (r.ids.length>1?'<div class=others>Also compare '+r.ids.slice(1).map(id=>btn(fish[id].name,'detail('+id+')','link')).join('')+'</div>':'')+
@@ -147,7 +145,7 @@ function visionUI(force=false){
    g.fillStyle='#7e837d';g.fillRect(0,0,size,size);g.drawImage(canvas,(size-w)/2,(size-h)/2,w,h)
    const pixels=g.getImageData(0,0,size,size).data
    try{localGuess=tracePhoto(canvas)}catch{localGuess=null}
-   if(localGuess)showMatch(localGuess)
+   if(localGuess)$('#answer').innerHTML='<p>Outline detected. Waiting for the image model to check species.</p><details><summary>Inspect outline</summary><img class=photo src="'+localGuess.trace+'" alt="Detected edge in gold"></details>'
    else $('#answer').innerHTML='<p>Checked '+canvas.width+' × '+canvas.height+' pixels. No clean silhouette. Try a tighter crop with space around the fins.</p>'+btn('Frame the fish','cropPhoto()','outline')
    if(navigator.onLine===false)return fail('You are offline.')
    if(!force&&navigator.connection?.saveData){showMatch(localGuess||{type:'missing'});update('Data Saver is on. '+btn('Load image model · 154 MB','visionUI(true)','link'));return}
@@ -164,7 +162,7 @@ function visionUI(force=false){
     if(id!==jobNumber||m.id!==id)return
     if(m.error)return fail(m.phase==='library'?'Could not load the image reader.':m.phase==='weights'?'The model download or startup failed.':'The model could not process this photo.')
     if(m.ready){clearTimeout(expiry);expiry=setTimeout(()=>fail('Comparison timed out.'),90000);return loading('Comparing fish in your photo…')}
-    if(m.result){const r=chooseResult(m.result);finish(r);return}
+    if(m.result){const r=pickResult(m.result);finish(r);return}
     if(Number.isFinite(m.progress)&&m.progress!==progress){clearTimeout(expiry);expiry=setTimeout(()=>fail('Download stalled.'),120000);progress=m.progress;loading('Loading image model · '+progress+'%')}
    }
    expiry=setTimeout(()=>fail('Model download timed out.'),120000)

@@ -21,3 +21,12 @@ test('contradictions or low image quality veto a strong match',()=>{
 test('all classic browser scripts parse',()=>{
  for(const [,src] of readFileSync('index.html','utf8').matchAll(/<script src=([^>]+)>/g))new vm.Script(readFileSync(src,'utf8'),{filename:src})
 })
+test('an outline alone cannot display a species or trigger harvest advice',()=>{
+ const out={innerHTML:''}
+ const context=vm.createContext({location:{protocol:'file:'},$:()=>out,btn:()=>'',fish:[{name:'Great Barracuda',marks:[]}]})
+ vm.runInContext(readFileSync('vision.js','utf8'),context)
+ context.showMatch({type:'shape',ids:[0],trace:'image'})
+ assert.match(out.innerHTML,/Outline only/)
+ assert.doesNotMatch(out.innerHTML,/Barracuda|season|eating/)
+ assert.equal(context.pickResult([{label:'common snook fish',score:.01}]).type,'unknown')
+})
