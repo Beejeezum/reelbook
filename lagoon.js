@@ -113,7 +113,7 @@ function lagoon(){
     renderer={draw:(t,y,p)=>window.paintStudy(mesh,other,y,p,true),destroy:()=>other.remove()}
    }
    positionMarks()
-   if(!still)mount.animate?.([{opacity:0,transform:'translateX(6%)'},{opacity:1,transform:'translateX(0)'}],{duration:420,easing:'ease-out'})
+   if(!still)mount.animate?.([{opacity:0,transform:'scale(.965)'},{opacity:1,transform:'scale(1)'}],{duration:420,easing:'ease-out'})
    last=-1e5;frame=requestAnimationFrame(draw)
   }catch{mount.innerHTML=art(n);drawFish();$('#clue').textContent='Tap the species name for details.'}
  }
