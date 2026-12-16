@@ -40,6 +40,11 @@ const fma='https://myfwc.com/fishing/freshwater/regulations/fish-management-area
 function snookClosed(){let d=new Date().toLocaleDateString('en-US',{timeZone:'America/New_York'}).split('/').map(Number);return d[0]===1||d[0]===12&&d[1]>=15||d[0]>=6&&d[0]<=8}
 function model(i){pop('<h2>'+fish[i].name+'</h2><p class=sub>Illustrated 3D study · Drag to rotate</p><div id=guide3d></div><p>Built from a painted profile with estimated width. Use photos and written marks for identification.</p>'+btn('Back to species','detail('+i+')','solid'));let canvas=document.createElement('canvas');let rect=rects[i];canvas.width=rect[2];canvas.height=rect[3];canvas.getContext('2d').drawImage(plate,...rect,0,0,canvas.width,canvas.height);guideModel($('#guide3d'),canvas,[.13,.16,.15,.14,.12,.16,.11,.14,.18,.17,.14,.15][i])}
 function jumpDetail(k){let target=$('#section'+k);if(target)modal.scrollTop+=target.getBoundingClientRect().top-modal.getBoundingClientRect().top-72}
+function dailyLimit(i,site){
+ if(site===3&&i===10)return '20 panfish combined per person. Release bluegill and redear under 8″ total immediately.'
+ if(site===3&&i===8)return 'No harvest. Release all black bass immediately.'
+ return fish[i].bag
+}
 function catchFacts(i,site=place){
  const f=fish[i],cal=site===3,closed=i===0&&snookClosed(),release=closed||cal&&i===8
  const size=cal&&i===10?'8″ total minimum':f.size
@@ -51,7 +56,7 @@ function catchFacts(i,site=place){
  <div class=limits><button type=button aria-expanded=false onclick="showFact(this,0)"><small>${closed?'In season':'Length'} ↘</small><b>${size}</b></button><button type=button aria-expanded=false onclick="showFact(this,1)"><small>Food ↘</small><b class="${i===6?'hazard':''}">${food}</b></button></div>
  <div hidden class=factNote>${f.measure} ${link(f.measureSource,'FWC method')}</div>
  <div hidden class=factNote>${i>=8&&![2,10].includes(site)?'Check the exact lake or canal before eating. No meal limit is verified for this location.':i===6?f.food:f.food+' '+f.mealNote} ${link(f.foodSource||f.advisory,i===6?'CDC guidance':'Florida Health')}</div>
- <div class=bag><small>${area} · Daily limit</small>${release?'No harvest':f.bag}</div></section>`
+ <div class=bag><small>${area} · Daily limit</small>${release?'No harvest':dailyLimit(i,site)}</div></section>`
 }
 function showFact(button,k){
  const facts=button.closest('.facts'),opening=button.getAttribute('aria-expanded')!=='true'
@@ -61,7 +66,7 @@ function showFact(button,k){
 function detail(i,site=place){let f=fish[i],ph=photos[i]
 pop(`<div class=portrait>${art(i)}<h2>${f.name}</h2></div><div class=sub><i>${f.scientific}</i> · ${f.water}</div>
 <div class=fast>${['Rules','Markings','Food','Tackle'].map((t,k)=>btn(t,'jumpDetail('+k+')','')).join('')}</div>
-<div id=section0>${catchFacts(i,site)}<details class=seasonInfo><summary>Season & exceptions</summary>${f.season} ${f.bag} ${link(f.source,'FWC rules')}</details></div><div class="row wrap">${btn('Measure','choose('+i+',3)','solid','ruler')}${btn('Log catch','assignFish('+i+');entry()','outline','plus')}</div>
+<div id=section0>${catchFacts(i,site)}<details class=seasonInfo><summary>Season & exceptions</summary>${f.season} ${dailyLimit(i,site)} ${link(f.source,'FWC rules')}</details></div><div class="row wrap">${btn('Measure','choose('+i+',3)','solid','ruler')}${btn('Log catch','assignFish('+i+');entry()','outline','plus')}</div>
 ${window.guideModel&&plate.naturalWidth?btn('Explore in 3D','model('+i+')','link'):''}<div id=section1 class=eyebrow>Check all three marks</div><ul>${f.marks.map(m=>'<li>'+m+'</li>').join('')}</ul>
 ${shot&&page===2?'<img class=photo src="'+shot+'" alt="Your catch">':''}<img class=photo src="${ph[0]}" referrerpolicy=no-referrer alt="${f.name} reference photo" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false;drawFish()"><div hidden>${art(i)}<small>Illustration only. Open the source for a reference photo.</small></div><small>${link(ph[1]||ph[0],'Photo source & credit')} ${ph[2]?link(ph[2],'FWC identification'):''}</small>
 ${compareMarks(i)}<div class=eyebrow>How to measure</div>${f.measure} ${link(f.measureSource,"FWC method")}<div class=eyebrow>Can I keep it?</div>Confirm the ID, size on a real ruler, location, season, license and current bag limits. If unsure, release promptly. ${link(f.source,'FWC rules')} ${i>=8?link(fma,'Local exceptions'):''}
