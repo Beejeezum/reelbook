@@ -25,8 +25,17 @@ const extraCandidates=[
  ['lionfish with striped fan shaped fins','Lionfish'],['scorpionfish','Scorpionfish'],['stingray','Rays'],['clown knifefish','Clown Knifefish'],['snakehead fish','Snakehead'],['oscar cichlid fish','Oscar'],['Florida gar fish','Florida Gar'],['bowfin fish','Bowfin'],['yellowtail snapper fish','Yellowtail Snapper'],['hogfish','Hogfish'],['grouper fish','Grouper'],['Spanish mackerel fish','Spanish Mackerel'],['dolphinfish mahi mahi fish','Dolphinfish'],
  ['a manatee','Manatee'],['a bottlenose dolphin','Bottlenose dolphin'],['a sea turtle','Sea turtle'],['a jellyfish','Jellyfish'],['a Portuguese man of war floating animal','Portuguese man-of-war'],['a crab','Crabs'],['a shrimp','Shrimp'],['a spiny lobster','Spiny lobster'],['a marine conch snail','Conchs'],['an octopus','Octopus'],['a reef squid','Squid'],['an American crocodile','American crocodile']
 ];
-const labels=['common snook fish','mangrove gray snapper fish','sheepshead fish with vertical black stripes','crevalle jack fish','Florida pompano fish','red drum redfish','great barracuda fish','spotted seatrout fish','largemouth bass fish','butterfly peacock bass fish','bluegill sunfish','Mayan cichlid fish',...extraCandidates.map(c=>c[0]),'a person without an aquatic animal','a landscape without an aquatic animal','an unrelated object'];
-const extras=extraCandidates.map(c=>c[1]);
+const originalFishLabels=['common snook fish','mangrove gray snapper fish','sheepshead fish with vertical black stripes','crevalle jack fish','Florida pompano fish','red drum redfish','great barracuda fish','spotted seatrout fish','largemouth bass fish','butterfly peacock bass fish','bluegill sunfish','Mayan cichlid fish','saltwater catfish with whiskers','pufferfish','shark','tarpon','striped mullet','tilapia','black drum fish','permit fish','ladyfish','lizardfish','a person without a fish','a landscape without a fish','an unrelated object'];
+let waterlifeVision=false,labels=originalFishLabels,extras=extraCandidates.slice(0,10).map(c=>c[1]);
+function selectVisionCatalog(broad){
+ waterlifeVision=!!broad;
+ labels=waterlifeVision?[...originalFishLabels.slice(0,12),...extraCandidates.map(c=>c[0]),...originalFishLabels.slice(-3)]:originalFishLabels;
+ extras=(waterlifeVision?extraCandidates:extraCandidates.slice(0,10)).map(c=>c[1]);
+}
+function setVisionMode(broad){
+ selectVisionCatalog(broad);cacheResult=null;deepResult=null;stopVision();identify();
+}
+function visionModeButtons(){return '<div class="filters photoCatalog">'+btn('Fish photo','setVisionMode(false)',waterlifeVision?'outline':'on')+btn('Other waterlife · experimental','setVisionMode(true)',waterlifeVision?'on':'outline')+'</div>'+(waterlifeVision?'<p class=fine>Experimental comparison with a limited label set. Accuracy is unvalidated; use the checklist and official references to compare features.</p>':'');}
 function clipRunner(){
  let model,Raw
  self.onmessage=async({data:d})=>{

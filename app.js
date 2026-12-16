@@ -115,7 +115,7 @@ function identify(){
  main.innerHTML=`<div class=reader><div class=catchView>
  <div class=lightbox><img class=catchImage src="${cropBox&&latestImage===picture?viewOfPhoto(1200).toDataURL('image/jpeg',.9):shot}" alt="Your catch"><i></i></div>
  <div class="row between">${btn('Crop & retry','cropPhoto()','link','crop')}${btn('Change photo','pick()','link','image')}</div></div>
- <div class=verdict>${region}<div id=decodeError role=alert></div><div id=pixelRead></div><div id=cloud></div><div id=scanState role=status>Reading photo…</div><div id=answer aria-live=polite></div>
+ <div class=verdict>${region}${visionModeButtons()}<div id=decodeError role=alert></div><div id=pixelRead></div><div id=cloud></div><div id=scanState role=status>Reading photo…</div><div id=answer aria-live=polite></div>
  
  <div class="row wrap resultActions">${btn(editingLog?'Update':'Save catch','quickSave()','outline','log')}${btn('Measure','go(3)','outline','ruler')}</div>
  <div class="row between wrap">${btn('Match manually','manualID()','link')}${btn('New catch','startNew()','link','plus')}</div></div></div>`

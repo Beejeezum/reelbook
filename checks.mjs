@@ -154,10 +154,12 @@ test('regional checklist preserves source entries and routes new animal suggesti
  assert.ok(c.waterlifeResults('Mayan','fresh').length);
  assert.equal(c.waterlifeResults('Lionfish','fresh').length,0);
  assert.equal(c.waterlifeResults('manatee','fish').length,0);
+ c.selectVisionCatalog(true);
  for(const label of ['lionfish with striped fan shaped fins','a manatee','a crab','clown knifefish']){
   const result=c.pickResult([{label,score:.7}]);assert.equal(result.type,'other');assert.equal(result.ids,undefined);
   c.showMatch(result);assert.match(out.innerHTML,/Compare in waterlife/);assert.match(out.innerHTML,/not been validated/);assert.doesNotMatch(out.innerHTML,/Daily limit|Minimum length/);
  }
+ c.selectVisionCatalog(false);assert.equal(vm.runInContext('labels.length',c),25);
  assert.equal(c.pickResult([{label:'an unrelated object',score:.8}]).type,'unknown');
  assert.equal(c.pickResult([{label:'common snook fish',score:.8}]).ids[0],0);
  const lion=vm.runInContext("waterlife.find(f=>f.name==='Lionfish').id",c);c.waterlifeDetail(lion);
