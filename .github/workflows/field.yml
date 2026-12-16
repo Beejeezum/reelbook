@@ -30,9 +30,15 @@ jobs:
           const errors=[]
           p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
           p.on('console',msg=>{if(msg.type()==='error')console.log(msg.text().slice(0,180))})
+          p.setDefaultTimeout(7000)
+          const geometry=()=>p.evaluate(()=>{
+            const b=document.querySelector('nav button:nth-child(2)'),a=b.getBoundingClientRect()
+            return [innerWidth,innerHeight,document.body.scrollWidth,visualViewport.scale,visualViewport.width,visualViewport.height,...['main','nav','nav button:nth-child(2)','.lagoon','#animal','.cameraDock'].map(sel=>{const e=document.querySelector(sel);if(!e)return '';const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [sel,r.left,r.top,r.width,r.height,c.zIndex,c.position,c.pointerEvents]}),document.elementsFromPoint(a.x+a.width/2,a.y+a.height/2).map(e=>e.tagName)]
+          })
           try{
             await p.goto('http://127.0.0.1:4100/')
-            await p.getByRole('button',{name:'Spots',exact:true}).click()
+            console.log('GEOMETRY',JSON.stringify(await geometry()))
+            await p.getByRole('button',{name:'Spots',exact:true}).click().catch(async e=>{console.log('GEOMETRY',JSON.stringify(await geometry()));throw e})
             await p.locator('.leaflet-container').waitFor()
             await p.locator('.leaflet-marker-icon').first().waitFor()
             await p.getByText('Satellite',{exact:true}).click()
@@ -47,6 +53,8 @@ jobs:
             console.log('PASS image decode',await p.locator('#pixelRead').innerText())
             await p.locator('#scanState').filter({hasText:/Loading|Comparing|unavailable|stopped/i}).waitFor({timeout:10000})
             console.log('Scan state',await p.locator('#scanState').innerText())
+            await p.waitForFunction(()=>!document.body.classList.contains('scanning'),null,{timeout:135000})
+            console.log('PHOTO RESULT',await p.locator('#scanState').innerText(),await p.locator('#answer').innerText())
             assert.deepEqual(errors,[])
           }finally{await browser.close()}
           JS
