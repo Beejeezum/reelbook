@@ -1,4 +1,23 @@
 let worker=null,jobNumber=0,workerUrl='',expiry,modelRunning=false,latestImage=null,cacheResult=null,cropBox=null,localGuess=null
+let cloudReady=false,labCode=''
+try{labCode=sessionStorage.getItem('lab')||''}catch{}
+if(location.protocol==='https:'&&typeof fetch==='function')fetch('/api/identify',{signal:AbortSignal.timeout(6000)}).then(r=>r.json()).then(v=>{
+ cloudReady=v.ready===true
+ if(cloudReady&&document.querySelector('#cloud'))cloudButton()
+}).catch(()=>{})
+function cloudButton(){
+ const mount=$('#cloud')
+ if(!mount||!cloudReady)return
+ mount.innerHTML=btn('Verify with OpenAI','unlockRead()','solid wide')+'<p class=fine>Four reads · Shares this frame and crops with OpenAI through Netlify. Uses project credits.</p>'
+}
+function unlockRead(){
+ if(!labCode){
+  const code=prompt('Enter your Reelbook access code for this session. Never enter an API key.')
+  if(!code||code.startsWith('sk-'))return
+  labCode=code.trim()
+ }
+ askOpenAI()
+}
 const remoteEnabled=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&document.querySelector('meta[name="local-vision"]')?.content==='enabled'
 const labels=['common snook fish','mangrove gray snapper fish','sheepshead fish with vertical black stripes','crevalle jack fish','Florida pompano fish','red drum redfish','great barracuda fish','spotted seatrout fish','largemouth bass fish','butterfly peacock bass fish','bluegill sunfish','Mayan cichlid fish','saltwater catfish with whiskers','pufferfish','shark','tarpon','striped mullet','tilapia','black drum fish','permit fish','ladyfish','lizardfish','a person without a fish','a landscape without a fish','an unrelated object']
 const extras=['Catfish','Pufferfish','Shark','Tarpon','Striped mullet','Tilapia','Black drum','Permit','Ladyfish','Lizardfish']
@@ -25,7 +44,7 @@ function clipRunner(){
  }
 }
 function stopVision(){
- deepJob?.abort();deepJob=null
+ document.body.classList?.remove('scanning');deepJob?.abort();deepJob=null
  jobNumber++;clearTimeout(expiry)
  if(modelRunning)disposeModel()
 }
@@ -100,19 +119,21 @@ function localReadout(canvas){
 }
 function visionUI(force=false){
  if(!picture||!shot||!$('#answer'))return
+ cloudButton()
  stopVision()
  if(latestImage!==picture){cropBox=null;cacheResult=null;latestImage=picture}
  if(deepResult&&deepResult.picture!==picture)deepResult=null
  if($('#pixelRead'))try{localReadout(viewOfPhoto())}catch{$('#pixelRead').textContent='Preview unavailable. Trying identification separately.'}
- if(remoteEnabled&&!force)return deepResult?reportView():deepHome()
+ if(deepResult&&!force)return reportView()
+ if(remoteEnabled&&!force)return deepHome()
  if(cacheResult&&!force){showMatch(cacheResult);return}
  let id=jobNumber
  const state=$('#scanState')
  function update(s){if(jobNumber===id)state.innerHTML=s}
- function finish(r){if(jobNumber!==id)return;clearTimeout(expiry);modelRunning=false;cacheResult=r;showMatch(r);update('')}
+ function finish(r){if(jobNumber!==id)return;document.body.classList?.remove('scanning');clearTimeout(expiry);modelRunning=false;cacheResult=r;showMatch(r);update('')}
  function fail(reason=''){
   if(id!==jobNumber)return
-  clearTimeout(expiry);disposeModel()
+  document.body.classList?.remove('scanning');clearTimeout(expiry);disposeModel()
   showMatch(localGuess||{type:'missing'})
   update('<b>Image model unavailable.</b> '+(typeof reason==='string'&&reason?reason:'Check your connection or try another browser.')+' '+btn('Retry photo ID','visionUI(true)','link'))
  }
@@ -136,15 +157,15 @@ function visionUI(force=false){
    }
    modelRunning=true
    let progress=-1
-   function loading(s){update('<span>'+s+'</span>'+btn('Stop','cancelID()','link'))}
+   function loading(s){document.body.classList?.add('scanning');update('<span>'+s+'</span>'+btn('Stop','cancelID()','link'))}
    loading('Loading image model…')
    worker.onerror=fail
    worker.onmessage=({data:m})=>{
     if(id!==jobNumber||m.id!==id)return
     if(m.error)return fail(m.phase==='library'?'Could not load the image reader.':m.phase==='weights'?'The model download or startup failed.':'The model could not process this photo.')
     if(m.ready){clearTimeout(expiry);expiry=setTimeout(()=>fail('Comparison timed out.'),90000);return loading('Comparing fish in your photo…')}
-    if(m.result)return finish(chooseResult(m.result))
-    if(m.progress!==progress){clearTimeout(expiry);expiry=setTimeout(()=>fail('Download stalled.'),120000);progress=m.progress;loading('Loading image model · '+progress+'%')}
+    if(m.result){const r=chooseResult(m.result);finish(r);return}
+    if(Number.isFinite(m.progress)&&m.progress!==progress){clearTimeout(expiry);expiry=setTimeout(()=>fail('Download stalled.'),120000);progress=m.progress;loading('Loading image model · '+progress+'%')}
    }
    expiry=setTimeout(()=>fail('Model download timed out.'),120000)
    worker.postMessage({id,labels,pixels,size},[pixels.buffer])
@@ -158,7 +179,7 @@ function cancelID(){
 }
 let deepJob=null,deepResult=null
 function deepHome(){
- const s=$('#scanState')
+ const s=$('#scanState');document.body.classList?.remove('scanning');if(cloudReady){s.innerHTML='';cloudButton();return}
  s.innerHTML=btn('Identify with OpenAI','askOpenAI()','solid wide')+'<p class=fine>4 image reads · Sends this frame and crops to OpenAI. API charges apply.</p>'+btn('Use device only','visionUI(true)','link')
 }
 function focusRect(l,w,h){
@@ -190,18 +211,20 @@ function reportView(){
  '<details><summary>Inspect the evidence</summary><img class=photo alt="Unedited crop" src="'+deepResult.raw+'"><img class=photo alt="Contrast adjusted" src="'+deepResult.enhanced+'"><p style="white-space:pre-line">'+esc(evidenceText(d))+'</p></details><p class=fine>Evidence strength, not a probability. Verify before keeping or eating.</p>'+btn('Download report',"download('data:text/plain;charset=utf-8,'+encodeURIComponent(savedEvidence()),'Reelbook-ID.txt')",'link')
 }
 async function askOpenAI(){
- if(!remoteEnabled||!shot||deepJob)return
+ if(!(remoteEnabled||cloudReady)||!shot||deepJob)return
  stopVision()
  const id=jobNumber,ctrl=deepJob=new AbortController(),state=$('#scanState'),out=$('#answer')
- function status(n,text){state.innerHTML='<div class=eyebrow>Photo lab · '+n+' / 4</div><h3>'+text+'</h3><progress max=4 value='+parseInt(n)+'></progress>'+btn('Stop','stopVision();deepHome()','link')}
+ function status(n,text){document.body.classList?.add('scanning');if($('#cloud'))$('#cloud').innerHTML='';state.innerHTML='<div class=eyebrow>Photo lab · '+n+' / 4</div><h3>'+text+'</h3><progress max=4 value='+parseInt(n)+'></progress>'+btn('Stop','stopVision();deepHome()','link')}
  async function post(path,obj){
-  const r=await fetch('/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(obj),signal:ctrl.signal})
+  const r=await fetch(cloudReady?'/api/identify':'/'+path,{method:'POST',headers:{'content-type':'application/json',...(cloudReady?{'x-reelbook':labCode}:{})},body:JSON.stringify({...obj,stage:path}),signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(60000)])})
+  if(r.status===401&&cloudReady){labCode='';try{sessionStorage.removeItem('lab')}catch{};throw Error('Access code rejected. Tap Verify to try again.')}
+  if(r.ok&&cloudReady)try{sessionStorage.setItem('lab',labCode)}catch{}
   if(!r.ok)throw Error(({401:'Check the API key.',409:'Session expired. Start again.',424:'Check model access.',429:'Check API limits or retry later.',504:'The model timed out.'})[r.status]||'Could not complete the photo read. Check the server and connection.')
   const a=await r.json();if(jobNumber!==id)throw Error();return a
  }
  try{
   out.innerHTML='';status(1,'Finding the fish')
-  const frame=viewOfPhoto(1600),photo=frame.toDataURL('image/jpeg',.9)
+  const frame=viewOfPhoto(1200),photo=frame.toDataURL('image/jpeg',.9)
   const {loc,token}=await post('locate',{photo,habitat:['Unknown','Saltwater','Freshwater'][water]})
   const box=focusRect(loc,frame.width,frame.height)
   if(loc.subject!=='one'||!box){deepHome();out.textContent=(loc.subject==='multiple'?'Crop to one fish. ':'No clear single fish. ')+loc.advice;return}
@@ -212,12 +235,12 @@ async function askOpenAI(){
   const enhanced=c.toDataURL('image/jpeg',.94)
   out.innerHTML='<img class=photo src="'+raw+'" alt="Automatic crop"><p class=fine>Automatic crop · Missing fins? Choose Crop & retry.</p>'
   status('2–3','Reading the full frame and details')
-  await post('inspect',{token,photo,detail:raw,enhanced})
+  const assessed=await post('inspect',{token,photo,detail:raw,enhanced})
   status(4,'Checking lookalikes')
-  const data=await post('review',{token,photo,detail:raw})
+  const data=await post('review',{token:assessed.token||token,photo,detail:raw})
   deepResult={picture,raw,enhanced,data};reportView()
  }catch(e){if(id===jobNumber){deepHome();out.textContent=e.message||'Unable to complete this read.'}}
- finally{if(deepJob===ctrl)deepJob=null}
+ finally{if(deepJob===ctrl){deepJob=null;document.body.classList?.remove('scanning')}}
 }
 function cropPhoto(){
  if(deepJob){stopVision();deepHome();$('#answer').textContent='Read stopped.'}

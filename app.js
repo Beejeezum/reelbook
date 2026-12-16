@@ -11,7 +11,7 @@ const art=i=>`<div class="art ${i>=8?'fresh':''}"><canvas data-fish="${i}" aria-
 function pop(html){$('.inside').innerHTML='<button class=close aria-label="Close" onclick="modal.close()">'+ic('x')+'</button>'+html;if(!modal.open)modal.showModal();modal.scrollTop=0;drawFish()}
 function toast(s){let n=document.createElement('div');n.className='toast';n.setAttribute('role','status');n.textContent=s;(modal.open?modal:document.body).append(n);setTimeout(()=>n.remove(),3000)}
 const tabs=['Guide','Spots','Identify','Measure','Logbook']
-function go(p){haltLagoon();decodeId++;stopPractice();stopVision();if(modal.open)modal.close();page=p;document.body.className='';main.ondragover=main.ondrop=null;$('nav').innerHTML=tabs.map((n,i)=>btn(n,'go('+i+')',(p===i?'on ':'')+(i===2?'capture':''),['guide','map','cam','ruler','log'][i])).join('');$('.loc').innerHTML=ic('pin')+'Boca Raton, FL'+'<button aria-label="How to use Reelbook" class=help onclick="fieldHelp()">?</button>';window.scrollTo(0,0);[guide,atlas,identify,measure,journal][p]();main.animate?.([{opacity:.6,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:155})}
+function go(p){window.leaveChart?.();haltLagoon();decodeId++;stopPractice();stopVision();if(modal.open)modal.close();page=p;document.body.className='';main.ondragover=main.ondrop=null;$('nav').innerHTML=tabs.map((n,i)=>btn(n,'go('+i+')',(p===i?'on ':'')+(i===2?'capture':''),['guide','map','cam','ruler','log'][i])).join('');$('.loc').innerHTML=ic('pin')+'Boca Raton, FL'+'<button aria-label="How to use Reelbook" class=help onclick="fieldHelp()">?</button>';window.scrollTo(0,0);[guide,atlas,identify,measure,journal][p]();main.animate?.([{opacity:.6,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:155})}
 function guide(){main.innerHTML=`<div class="row between section"><h2>Fish guide</h2><div class=search>${ic('search')}<input aria-label="Search species" type=search placeholder="Search fish or markings" value="${esc(query)}" oninput="query=this.value;cards()"></div></div><div class=filters></div><div class=grid></div><footer>Illustrations are AI-generated for browsing. Open a species for reference photography and ID marks. Rules reviewed Dec 15, 2026 for Boca-area state waters. Confirm current rules, licenses and local exceptions before keeping fish. ${link('https://myfwc.com/fishing/','Florida FWC')}</footer>`;cards()}
 const filters=(list,i,action)=>list.map((s,j)=>btn(s,action+'('+j+')',j===i?'on':'')).join('')
 function cards(){$('.filters').innerHTML=filters(['All fish','Saltwater','Freshwater','Saved'],filter,'setFilter');let results=fish.map((f,i)=>{if(filter===3&&!saved.includes(i)||filter===1&&i>=8||filter===2&&i<8||!([f.name,f.scientific,...f.marks,['linesider','gray grey snapper','sheep','crevalle jack','pompano','redfish','cuda','speckled trout','florida bass','peacock','bream','mayan'][i]].join(' ').toLowerCase().includes(query.trim().toLowerCase())))return '';return `<article class=card><button class="save ${saved.includes(i)?'saved':''}" aria-pressed="${saved.includes(i)}" aria-label="Save ${f.name}" onclick="toggleSave(${i})">${ic('save')}</button><div role=button tabindex=0 onclick="detail(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}">${art(i)}<div class=copy><div class="row between"><h3>${f.name}</h3><span class="pill ${i>=8?'fresh':''}">${f.water}</span></div><div class=sub>${f.marks[0]}</div><div class=line>${ic('ruler')}${i===0&&snookClosed()?'<strong class=closed>Closed today · release</strong>':f.size}${ic('arrow')}</div></div></div></article>`}).join('');$('.grid').innerHTML=results||`<div class=panel>${filter===3?'Tap a bookmark on a fish to save it here.':'No matches in the 12-species guide.'}${btn('Show all fish',"filter=0;query='';guide()","link")}</div>`;drawFish()}
@@ -26,7 +26,7 @@ pop(`<h2>${f.name}</h2><div class=sub><i>${f.scientific}</i> · ${f.water}</div>
 <div class=fast>${['Rules','ID','Food','Tackle'].map((t,k)=>btn(t,'jumpDetail('+k+')','')).join('')}</div>
 <div id=section0 class=soft><b>${f.size}</b> · ${f.bag}<br>${f.season}</div><div class="row wrap">${btn('Measure','choose('+i+',3)','solid','ruler')}${btn('Log catch','assignFish('+i+');entry()','outline','plus')}</div>
 ${window.guideModel&&plate.naturalWidth?btn('Explore in 3D','model('+i+')','link'):''}<div id=section1 class=eyebrow>Check all three marks</div><ul>${f.marks.map(m=>'<li>'+m+'</li>').join('')}</ul>
-${shot&&page===2?'<img class=photo src="'+shot+'" alt="Your catch">':''}<img class=photo src="${ph[0]}" referrerpolicy=no-referrer alt="${f.name} reference photo" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false;drawFish()"><div hidden>${art(i)}<small>Illustration only. Open the source for a reference photo.</small></div><small>${link(ph[1]||ph[0],'Photo source & credit')} ${ph[2]?link(ph[2],'FWC identification'):''}</small>
+${shot&&page===2?'<img class=photo src="'+shot+'" alt="Your catch"><i></i></div>':''}<img class=photo src="${ph[0]}" referrerpolicy=no-referrer alt="${f.name} reference photo" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false;drawFish()"><div hidden>${art(i)}<small>Illustration only. Open the source for a reference photo.</small></div><small>${link(ph[1]||ph[0],'Photo source & credit')} ${ph[2]?link(ph[2],'FWC identification'):''}</small>
 ${compareMarks(i)}<div class=eyebrow>How to measure</div>${f.measure} ${link(f.measureSource,"FWC method")}<div class=eyebrow>Can I keep it?</div>Confirm the ID, size on a real ruler, location, season, license and current bag limits. If unsure, release promptly. ${link(f.source,'FWC rules')} ${i>=8?link(fma,'Local exceptions'):''}
 <div id=section2 class=eyebrow>Can I eat it?</div>${i>=8&&place>=0&&![2,10].includes(place)?'<div class=notice>There’s no verified meal limit here for '+spots[place].name+'. Do not apply another lake’s limit.</div>':''}${f.food} ${f.foodSource?link(f.foodSource,"CDC guidance"):""}<div class=notice>Meal limits use a 180 lb adult and 6 oz cooked or 8 oz raw per meal. Check the exact waterbody and guidance for children or pregnancy. Combine meals using the strictest limit. Cooking does not remove mercury. See Table 2 for smaller portions. Avoid fish from active blooms or posted closures. ${link(f.advisory,'Florida Health guide')}</div>
 <div id=section3 class=eyebrow>Starter rig</div><p>${f.rig}</p>${btn('Back','modal.close()','outline')}`)}
@@ -58,9 +58,9 @@ function identify(){
  }
  main.ondrop=null;main.ondragover=null
  main.innerHTML=`<div class=reader><div class=catchView>
- <img class=catchImage src="${cropBox&&latestImage===picture?viewOfPhoto(1200).toDataURL('image/jpeg',.9):shot}" alt="Your catch">
+ <div class=lightbox><img class=catchImage src="${cropBox&&latestImage===picture?viewOfPhoto(1200).toDataURL('image/jpeg',.9):shot}" alt="Your catch"><i></i></div>
  <div class="row between">${btn('Crop & retry','cropPhoto()','link','crop')}${btn('Change photo','pick()','link','image')}</div></div>
- <div class=verdict>${region}<div id=decodeError role=alert></div><div id=pixelRead></div><div id=scanState role=status>Reading photo…</div><div id=answer aria-live=polite></div>
+ <div class=verdict>${region}<div id=decodeError role=alert></div><div id=pixelRead></div><div id=cloud></div><div id=scanState role=status>Reading photo…</div><div id=answer aria-live=polite></div>
  
  <div class="row wrap resultActions">${btn(editingLog?'Update':'Save catch','quickSave()','outline','log')}${btn('Measure','go(3)','outline','ruler')}</div>
  <div class="row between wrap">${btn('Match manually','manualID()','link')}${btn('New catch','startNew()','link','plus')}</div></div></div>`
@@ -163,8 +163,10 @@ function getGPS(){if(!navigator.geolocation)return toast('Location unavailable. 
 function visible(){return spots.map((_,i)=>i).filter(i=>i<11||showPiers).filter(i=>[true,quiet.includes(i),known.includes(i),spots[i].water==='Freshwater',spots[i].water==='Saltwater',!!visits(i).length][spotMode]).sort((a,b)=>distance(a)-distance(b))}
 function spotFilter(i){if(modal.open)modal.close();panTo=null;spotMode=i;active=visible()[0];magnify=0;atlas()}
 function atlas(){
+ window.leaveChart?.()
  document.body.className='mapping'
  let ids=visible();if(!ids.includes(active))active=ids[0]
+ if(ids.length&&window.coastMap)return window.coastMap(ids,active)
  main.innerHTML=`<div class=atlasTools><div id=layers></div>${btn('Filters','spotTools()','tools')}</div>
  ${ids.length?`<div class="split atlas"><div><div id=map></div><div class=sheet><button class=sheetHead onclick="expandBank()"><span><small>${active+1} / ${spots[active].water} · Approx. park pin</small><strong>${spots[active].name}</strong><span>${spots[active].target} ${gps?' · '+distance(active).toFixed(1)+' mi':''}</span></span>${ic('arrow')}</button>
  <div class=externalMap>${link('https://www.google.com/maps/@?api=1&map_action=map&center='+spots[active].lat+','+spots[active].lng+'&zoom=17&basemap=satellite','Open satellite map')} ${link('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(spots[active].name+' Florida'),'Directions')}</div><div class=sheetActions>${btn('Zoom here','centerBank()','solid')}${btn('List · '+ids.length,'spotList()')}${btn('My gear','tripKit()')}</div></div></div><div id=plan></div></div>`:'<p>No places match. Change the filters to see more.</p>'}`
@@ -177,7 +179,7 @@ function selectSpot(i){active=i;if(magnify)panTo=spots[i];atlas()}
 let mapType=0,panTo=null
 function setLayer(i){mapType=i;if(i===1)magnify=Math.min(magnify,4);drawMap()}
 function mapZoom(delta){magnify=Math.max(0,Math.min(mapType===1?4:6,magnify+delta));drawMap()}
-function centerBank(){panTo=spots[active];magnify=mapType===1?4:6;drawMap()}
+function centerBank(){if(window.coastMap)return requestAnimationFrame(()=>window.focusBank?.(active));panTo=spots[active];magnify=mapType===1?4:6;drawMap()}
 function mapURL(layer,z,x,y){
  return layer===1?'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/'+z+'/'+y+'/'+x+'.jpg':'https://basemap.nationalmap.gov/arcgis/rest/services/'+(layer===0?'USGSImageryOnly':'USGSTopo')+'/MapServer/tile/'+z+'/'+y+'/'+x
 }
@@ -226,7 +228,7 @@ function drawMap(){
  el.onpointerup=e=>{if(!drag||!e.isPrimary)return;let c=unproject(cx-e.clientX+drag[0],cy-e.clientY+drag[1],z);drag=null;panTo={lat:Math.max(24,Math.min(31,c.lat)),lng:Math.max(-88,Math.min(-79,c.lng))};drawMap()}
  el.onpointercancel=()=>{drag=null;drawMap()}
 }
-window.addEventListener('resize',()=>{if(page===1)drawMap()})
+window.addEventListener('resize',()=>{if(page===1&&!window.coastMap)drawMap()})
 function plan(){let i=active,s=spots[i],v=visits(i),a=v.filter(l=>l.crowd>=0),t=targetIDs[i],e=explanations[i]||[];$('#plan').innerHTML=`<section class=panel style="margin:0"><button class=backMap onclick="document.body.classList.remove('expandedPlan')">↓ Back to map</button><div class=tag style="color:#207265">Spot ${i+1} · ${s.water}</div><h2 style="margin:8px 0">${s.name}</h2>${t>=0?btn(s.target,'detail('+t+')','link','guide'):s.target}
 <div class="row wrap">${btn('Fish here','startHere('+i+')','solid','cam')}${btn('Log visit','entry(true,null,'+i+')','outline','plus')}${link('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(s.name+' Florida'),'Directions')} ${link('https://www.google.com/maps/@?api=1&map_action=map&center='+s.lat+','+s.lng+'&zoom=17&basemap=satellite','Satellite')}</div>
 <div id=conditions></div><div class=eyebrow>First cast</div>${s.where}

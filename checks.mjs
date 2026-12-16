@@ -1,0 +1,23 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import vm from 'node:vm'
+process.env.REELBOOK_PASS='example-only-invalid'
+process.env.OPENAI_API_KEY='fake-for-test'
+const {default:handler,grade}=await import('./identify.mjs')
+test('unauthorized and invalid requests stop before billable calls',async()=>{
+ const origin='https://example.org'
+ const request=(pass,data)=>handler(new Request(origin+'/api/identify',{method:'POST',headers:{origin,'content-type':'application/json','x-reelbook':pass},body:JSON.stringify(data)}))
+ assert.equal((await request('',{})).status,401)
+ assert.equal((await request(process.env.REELBOOK_PASS,{})).status,400)
+ assert.equal((await request(process.env.REELBOOK_PASS,{stage:'review',token:'fake',photo:'data:image/jpeg;base64,/9j/AAAA'})).status,409)
+})
+test('contradictions or low image quality veto a strong match',()=>{
+ const a={scientific:'Lepomis macrochirus'},v={...a,verdict:'supported',conflict:'none',confirmed:['ear flap','fin spot']}
+ assert.equal(grade({quality:'clear'},a,a,v).rating,'Strong')
+ assert.equal(grade({quality:'clear'},a,{scientific:'other'},v).rating,'Inconclusive')
+ assert.equal(grade({quality:'poor'},a,a,v).rating,'Inconclusive')
+})
+test('all classic browser scripts parse',()=>{
+ for(const [,src] of readFileSync('index.html','utf8').matchAll(/<script src=([^>]+)>/g))new vm.Script(readFileSync(src,'utf8'),{filename:src})
+})

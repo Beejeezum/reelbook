@@ -1,0 +1,7 @@
+{
+ "name":"reelbook",
+ "version":"0.2.0",
+ "private":true,
+ "scripts":{"build":"node build.mjs","test":"node --test checks.mjs"},
+ "dependencies":{"react":"19.2.4","react-dom":"19.2.4","leaflet":"1.9.4","leaflet.markercluster":"1.5.3","motion":"12.23.24","openai":"^6.0.0","esbuild":"0.25.12"}
+}
