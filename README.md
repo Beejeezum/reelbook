@@ -2,6 +2,14 @@
 
 South Florida shore fishing guide, catch log and photo tools. This initial import runs as a static site. Deploy from main on Netlify. Each browser keeps its own records. The public source tree must never include API keys or catch photos.
 
+## Current release
+
+The guide includes the original 12 illustrated fish profiles and a searchable regional checklist: 617 NPS Biscayne fish records, three FWC freshwater additions, and 15 other wildlife discovery groups. Names and source records are not an exhaustive or taxonomically reconciled list of all South Florida species. Open **Guide → Explore all waterlife** to search, compare references, download the checklist or log another animal by name.
+
+[Release scope and verification](docs/release-2026-12-16.md) · [Consolidated roadmap](docs/product-roadmap.md) · [Checklist sources and limitations](docs/waterlife-sources.md).
+
+Local source preview: `node tools/preview.mjs`. Production build: `npm ci && npm test && npm run build`. Open `/#insights` for the two-bank shore pilot. The source preview uses a native map fallback; the production build includes the React/Leaflet map.
+
 ## Testing
 Check Identify with a photo, switch imagery in Spots and reopen a saved draft. Compare any suggestion with a reliable guide before using it. Never rely on automated identification for a keep or eat decision.
 

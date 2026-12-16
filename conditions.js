@@ -47,12 +47,14 @@ const fieldWeather = (() => {
     return '<div class="eyebrow">NOAA · '+st[1]+'</div><strong>'+(a.rising?'Rising':'Falling')+'</strong> · '+a.events.map(p=>(p.hi?'High ':'Low ')+(day(now)!==day(p.time)?day(p.time)+' ':'')+hm(p.time)).join(' · ')+'<br><small>Predicted height trend at a nearby station. Timing can shift here. Watch the actual drift before adding weight. Tide height alone cannot tell you current speed or direction.</small>'
   }
   function weatherCard(data,now){
+    const issued=Date.parse(data.properties.updateTime);
+    if(!Number.isFinite(issued)||issued>now+300000||now-issued>12*3600000)throw Error('forecast source stale or unknown');
     const p=data.properties.periods.filter(x=>Date.parse(x.endTime)>now&&Date.parse(x.startTime)<now+3*3600000)
     if(!p.length||Date.parse(p[0].startTime)>now||!p[0].windSpeed||!p[0].shortForecast)throw Error('forecast gap')
     const current=p[0],rain=p.find(x=>/thunder|lightning/i.test(x.shortForecast))
     const mph=Number.parseInt(current.windSpeed,10)
     const tip=rain?'Thunderstorms in the outlook. Postpone exposed fishing. If you hear thunder, immediately shelter in a building with plumbing or power, or an enclosed metal-roof vehicle with windows up.':mph>=12?'Wind may bow the line. Try a sheltered bank and short, low casts.':'Check the wind at the bank. Start with short casts to see how fast the bait drifts.'
-    return '<div class="eyebrow">NWS · this hour</div><strong>'+(Number.isFinite(current.temperature)?current.temperature+'°'+safe(current.temperatureUnit)+' air · ':'')+safe(current.windDirection)+' '+safe(current.windSpeed)+'</strong> · '+safe(current.shortForecast)+'<div class="'+(rain?'notice':'sub')+'">'+tip+'</div>'
+    return '<div class="eyebrow">NWS · hourly forecast</div><strong>'+(Number.isFinite(current.temperature)?current.temperature+'°'+safe(current.temperatureUnit)+' air · ':'')+safe(current.windDirection)+' '+safe(current.windSpeed)+'</strong> · '+safe(current.shortForecast)+'<div class="'+(rain?'notice':'sub')+'">'+tip+'</div><small>Source updated '+day(issued)+' '+hm(issued)+' ET · Valid '+hm(Date.parse(current.startTime))+'–'+hm(Date.parse(current.endTime))+' ET. Air forecast, not measured water temperature.</small>'
   }
   async function weather(coords,now){
     const url=(await get('https://api.weather.gov/points/'+coords)).properties.forecastHourly

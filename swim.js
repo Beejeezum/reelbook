@@ -6,6 +6,9 @@ const N=32,TAU=2*Math.PI;
 const vertex=`
 precision highp float;
 attribute vec3 aPos,aNormal,aRGB;
+attribute vec2 aUV;
+varying mediump vec2 vUV,vInward;
+varying mediump float vRim;
 uniform vec4 spine[33];
 uniform vec4 camera;
 uniform vec4 fit;
@@ -23,14 +26,19 @@ void main(){
   vec3 n=vec3(axis.x*aNormal.x-axis.y*aNormal.z,aNormal.y,axis.y*aNormal.x+axis.x*aNormal.z);
   vSpace=rotateScene(pos);
   vNormal=rotateScene(n);
-  vRGB=aRGB;
+  vRGB=aRGB;vUV=aUV;
+  vInward=vec2(-aNormal.x*.006,aNormal.y*.012);
+  vRim=pow(1.-abs(aNormal.z),3.);
   vec3 q=rotateScene(pos);
   gl_Position=vec4((q.xy-fit.xy)*fit.zw,-q.z,1.);
 }`;
 const fragment=`
 precision mediump float;
 varying mediump vec3 vNormal,vRGB,vSpace;
-uniform float clock;
+uniform float clock,painted,illumination;
+uniform sampler2D painting;
+varying mediump vec2 vUV,vInward;
+varying mediump float vRim;
 void main(){
   vec3 n=normalize(vNormal+vec3(0.,0.,0.0001));
   vec3 sun=normalize(vec3(-.34+.18*sin(clock*.78),.75,.59+.1*cos(clock*.6)));
@@ -43,14 +51,21 @@ void main(){
   float t=mod(clock,125.6637)*.9;
   float ripple=sin(p.x+.66*sin(p.y+t)+t)+.65*sin(p.y-.58*sin(p.x-t)+t*.5);
   float band=1.-smoothstep(.03,.46,abs(ripple));
-  vec3 color=vRGB*(vec3(.77,.81,.82)+vec3(.34,.32,.26)*diffuse);
-  color+=vec3(.94,.81,.46)*light*.21+vec3(.28,.61,.65)*edge*.18;
+  vec3 pigment=mix(vRGB,texture2D(painting,vUV).rgb,painted);
+  // The mirrored painting compresses into a zipper at the closed dorsal rim.
+  // Blend only that narrow rim toward nearby interior pigment, leaving flank
+  // markings, eyes and fin rays sharp. No new anatomical markings are invented.
+  vec2 seam=vUV+vInward;
+  vec3 rimPaint=(texture2D(painting,seam-vec2(.006,0.)).rgb+texture2D(painting,seam).rgb+texture2D(painting,seam+vec2(.006,0.)).rgb)/3.;
+  pigment=mix(pigment,rimPaint,painted*vRim*.92);
+  vec3 color=pigment*(vec3(.77,.81,.82)+vec3(.34,.32,.26)*diffuse);
+  color+=vec3(.94,.81,.46)*light*.13+vec3(.28,.61,.65)*edge*.18;
   float pool=sin(12.*vSpace.x+5.*vSpace.y+1.7*sin(t*.6+4.*vSpace.z)+t*.4);
   float glint=pow(max(0.,dot(n,normalize(view+sun))),65.);
   color*=.94+.075*pool;
-  color+=vec3(.74,1.,.96)*(.26*band*(.26+.74*diffuse)+.21*glint+.10*edge);
+  color+=vec3(.74,1.,.96)*(.10*band*(.26+.74*diffuse)+.09*glint+.06*edge);
   color+=vec3(.0,.027,.04)*(1.-diffuse);
-  gl_FragColor=vec4(clamp(color,0.,1.),1.);
+  gl_FragColor=vec4(clamp(mix(pigment,color,illumination),0.,1.),1.);
 }`;
 function segmentBounds(mesh){
   const bins=Array.from({length:N},()=>[Infinity,-Infinity,0]);
@@ -103,12 +118,13 @@ function swimmingFish(canvas,mesh){
   const attrs={alpha:true,antialias:true,premultipliedAlpha:true,depth:true,preserveDrawingBuffer:false};
   const gl=canvas.getContext('webgl2',attrs)||canvas.getContext('webgl',attrs);
   if(!gl)throw Error('WebGL is unavailable.');
-  const buffers=[],shaders=[];
+  const buffers=[],shaders=[];let painting;
   let program,disposed=false;
   function destroy(){
     if(disposed)return;
     disposed=true;
     buffers.forEach(v=>gl.deleteBuffer(v));shaders.forEach(v=>gl.deleteShader(v));
+    if(painting)gl.deleteTexture(painting);
     gl.useProgram(null);if(program)gl.deleteProgram(program);
   }
   try{
@@ -132,6 +148,15 @@ function swimmingFish(canvas,mesh){
       bind(gl.ARRAY_BUFFER,arr);gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc,3,normalized?gl.UNSIGNED_BYTE:gl.FLOAT,normalized,0,0);
     }
+    const uv=gl.getAttribLocation(program,'aUV');
+    if(mesh.uv){bind(gl.ARRAY_BUFFER,mesh.uv);gl.enableVertexAttribArray(uv);gl.vertexAttribPointer(uv,2,gl.FLOAT,false,0,0)}
+    else gl.vertexAttrib2f(uv,0,0);
+    painting=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,painting);
+    for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
+    for(const level of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,level,gl.LINEAR);
+    const image=mesh.texture||{width:1,height:1,data:new Uint8Array([255,255,255,255])};
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,image.width,image.height,0,gl.RGBA,gl.UNSIGNED_BYTE,image.data);
+    gl.uniform1i(uniform('painting'),0);gl.uniform1f(uniform('painted'),mesh.texture?1:0);
     let indices=mesh.indices;
     if(indices.BYTES_PER_ELEMENT===4&&!gl.createVertexArray&&!gl.getExtension('OES_element_index_uint')){
       if(mesh.xyz.length/3>65535)throw Error('This browser cannot draw the full mesh.');
@@ -142,17 +167,18 @@ function swimmingFish(canvas,mesh){
     gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
     gl.clearColor(0,0,0,0);
     const chain=new Float32Array((N+1)*4),bounds=segmentBounds(mesh);
-    function draw(seconds=0,yaw=0,pitch=0,strength=1){
+    function draw(seconds=0,yaw=0,pitch=0,strength=1,light=1){
       if(disposed||gl.isContextLost())return;
       const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
       if(!w||!h)return;
       const [c,s,a,b,x,y,kx,ky]=motion(chain,bounds,seconds,yaw,pitch,strength,w,h);
       gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.uniform4fv(spine,chain);gl.uniform4f(camera,c,s,a,b);gl.uniform4f(fit,x,y,kx,ky);
+      gl.uniform1f(uniform('illumination'),light);
       gl.uniform1f(clock,strength>0?(seconds*.72)%(TAU*2):0);
       gl.drawElements(gl.TRIANGLES,indices.length,indexType,0);
     }
-    return {draw,destroy};
+    return {draw,destroy,type:'webgl'};
   }catch(e){destroy();throw e}
 }
 window.swimmingFish=swimmingFish;

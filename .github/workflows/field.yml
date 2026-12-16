@@ -2,6 +2,8 @@ name: Field check
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,8 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-fund --no-audit
-      - run: npm test && npm run build
+      - run: npm ci --no-fund --no-audit
+      - run: npm test && npm run build && REELBOOK_CHROME=/usr/bin/google-chrome node tools/waterlife-check.mjs
       - name: Exercise mobile map and file selection in Chrome
         run: |
           npm install --no-save --no-audit playwright-core@1.56.1
